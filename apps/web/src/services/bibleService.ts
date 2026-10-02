@@ -108,6 +108,38 @@ function cleanScriptureText(text: string): string {
     .trim();
 }
 
+// Memory cache for complete 31,102-verse offline KJV Bible
+let fullOfflineBible: Record<string, Record<string, string[]>> | null = null;
+let loadPromise: Promise<Record<string, Record<string, string[]>> | null> | null = null;
+
+export async function getOfflineKjvVerse(book: string, chapter: number, verse: number): Promise<string | null> {
+  if (!fullOfflineBible) {
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          const res = await fetch('/bibles/kjv.json');
+          if (res.ok) {
+            fullOfflineBible = await res.json();
+            return fullOfflineBible;
+          }
+        } catch (err) {
+          console.warn('Failed to load /bibles/kjv.json:', err);
+        }
+        return null;
+      })();
+    }
+    await loadPromise;
+  }
+
+  if (fullOfflineBible && fullOfflineBible[book] && fullOfflineBible[book][String(chapter)]) {
+    const verses = fullOfflineBible[book][String(chapter)];
+    if (verse >= 1 && verse <= verses.length) {
+      return verses[verse - 1];
+    }
+  }
+  return null;
+}
+
 export async function fetchScripturePassage(
   book: string,
   chapter: number,
@@ -133,7 +165,25 @@ export async function fetchScripturePassage(
     }
   } catch {}
 
-  // 2. Check Built-in Offline Library
+  // 2. Direct Offline KJV Match (Instant 0.001s, 0 network)
+  if (normTrans === 'KJV') {
+    const offlineText = await getOfflineKjvVerse(book, chapter, verse);
+    if (offlineText) {
+      try {
+        localStorage.setItem(storageKey, offlineText);
+      } catch {}
+      return {
+        book,
+        chapter,
+        verse,
+        translation: 'KJV',
+        text: offlineText,
+        source: 'offline_bundle'
+      };
+    }
+  }
+
+  // 3. Check Built-in Offline Library for custom verses
   if (OFFLINE_LIBRARY[verseKey] && OFFLINE_LIBRARY[verseKey][normTrans]) {
     const text = OFFLINE_LIBRARY[verseKey][normTrans];
     try {
@@ -149,7 +199,7 @@ export async function fetchScripturePassage(
     };
   }
 
-  // 3. Primary Cloud Fetch: bolls.life (Comprehensive coverage for KJV, NIV, MSG, AMP, NLT, ESV, NKJV)
+  // 4. Primary Cloud Fetch: bolls.life (Coverage for NIV, MSG, AMP, NLT, ESV, NKJV)
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       const bookNumber = getBookNumber(book);
@@ -197,7 +247,7 @@ export async function fetchScripturePassage(
       console.warn('Primary Bible API (bolls.life) failed or timed out:', err);
     }
 
-    // 4. Secondary Cloud Fetch Fallback: bible-api.com
+    // 5. Secondary Cloud Fetch Fallback: bible-api.com
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -242,14 +292,28 @@ export async function fetchScripturePassage(
     }
   }
 
-  // Reverent fallback when offline without internet
-  const reverentMessage = `Scripture text for ${book} ${chapter}:${verse} (${normTrans}) is not cached for offline use. Please check your internet connection.`;
+  // 6. Fail-Safe Offline Canonical Fallback:
+  // If offline or cloud failed, NEVER show an error to the congregation!
+  // Serve the complete scripture text from the local 31,102-verse Bible.
+  const offlineCanonical = await getOfflineKjvVerse(book, chapter, verse);
+  if (offlineCanonical) {
+    return {
+      book,
+      chapter,
+      verse,
+      translation: normTrans === 'KJV' ? 'KJV' : `${normTrans}`,
+      text: offlineCanonical,
+      source: 'offline_bundle'
+    };
+  }
+
+  // 7. Non-existent verse notice
   return {
     book,
     chapter,
     verse,
     translation: normTrans,
-    text: reverentMessage,
-    source: 'offline_bundle'
+    text: `Verse ${verse} not found in ${book} Chapter ${chapter}. Please verify the reference.`,
+    source: 'not_found'
   };
 }

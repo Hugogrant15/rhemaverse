@@ -1,9 +1,10 @@
-import { CloudDownload } from 'lucide-react';
+import { CloudDownload, FileUp } from 'lucide-react';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, Music, Plus, Sparkles, ChevronRight, X, Play, ArrowRight, ArrowLeft } from 'lucide-react';
 import { SAMPLE_SONGS, SongItem, SongSlide } from '../data/songsData';
 import { StudioState } from '../stores/studioStore';
+import { parseSongFile } from '../utils/lyricsDocumentParser';
 
 interface MusicStudioPaneProps {
   state: StudioState;
@@ -35,6 +36,30 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
   const [newLyricsRaw, setNewLyricsRaw] = useState('');
 
   const [isFetchingLyrics, setIsFetchingLyrics] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setImportStatus(`Parsing ${file.name}...`);
+      setShowAddModal(true);
+      const parsed = await parseSongFile(file);
+      setNewTitle(parsed.title);
+      if (parsed.artist) setNewArtist(parsed.artist);
+      setNewLyricsRaw(parsed.lyrics);
+      setImportStatus(`✓ Imported: "${parsed.title}"`);
+      setTimeout(() => setImportStatus(null), 5000);
+    } catch (err) {
+      console.error('File parsing error:', err);
+      setImportStatus('Failed to parse document. Please check format.');
+      setTimeout(() => setImportStatus(null), 5000);
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  };
 
   const handleAutoFetchCloudLyrics = async () => {
     if (!newTitle.trim()) return;
@@ -173,13 +198,31 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
             <span className="uppercase tracking-wider text-[11px]">Worship Library</span>
           </div>
 
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] transition shadow"
-          >
-            <Plus className="w-3 h-3 stroke-[3]" />
-            <span>Add Song</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept=".pdf,.txt,.chordpro,.cho,.pro,.ccli,.md"
+              className="hidden"
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-[10px] transition border border-slate-700"
+              title="Import PDF, ChordPro, or Text song sheet"
+            >
+              <FileUp className="w-3 h-3" />
+              <span>Import</span>
+            </button>
+
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] transition shadow"
+            >
+              <Plus className="w-3 h-3 stroke-[3]" />
+              <span>Add Song</span>
+            </button>
+          </div>
         </div>
 
         <div className="p-2.5 border-b border-slate-800/80">
@@ -341,16 +384,35 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
               <div>
                 <div className="flex justify-between items-center mb-1">
                   <label className="text-[11px] font-semibold text-slate-400">Song Lyrics</label>
-                  <button
-                    type="button"
-                    onClick={handleAutoFetchCloudLyrics}
-                    disabled={isFetchingLyrics || !newTitle.trim()}
-                    className="flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 font-semibold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 transition disabled:opacity-40"
-                  >
-                    <CloudDownload className="w-3 h-3" />
-                    <span>{isFetchingLyrics ? 'Fetching...' : '🔍 Auto-Fetch from Cloud'}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-1 text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30 transition"
+                      title="Upload PDF, ChordPro, or Text song sheet"
+                    >
+                      <FileUp className="w-3 h-3" />
+                      <span>Import PDF / Doc</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleAutoFetchCloudLyrics}
+                      disabled={isFetchingLyrics || !newTitle.trim()}
+                      className="flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 font-semibold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 transition disabled:opacity-40"
+                    >
+                      <CloudDownload className="w-3 h-3" />
+                      <span>{isFetchingLyrics ? 'Fetching...' : '🔍 Cloud Search'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {importStatus && (
+                  <div className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded font-semibold flex items-center justify-between mb-1.5">
+                    <span>{importStatus}</span>
+                    <button type="button" onClick={() => setImportStatus(null)} className="text-slate-500 hover:text-slate-300">✕</button>
+                  </div>
+                )}
                 <textarea
                   rows={8}
                   value={newLyricsRaw}
