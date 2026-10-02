@@ -214,8 +214,8 @@ export function parseScriptureWithContext(
   // And this utterance now provides the chapter and verse!
   const now = Date.now();
   if (currentContext && now - currentContext.timestamp <= ARMED_CONTEXT_TTL_MS) {
-    // Look for chapter and verse numbers: e.g. "chapter 8 verse 28", "8:28", "8 28"
-    const numberFollowup = /(?:chapter\s+)?(\d+)[:\s]+(?:verses?\s+)?(\d+)/i;
+    // Look for chapter and verse numbers: e.g. "11:1", "11 1", "11.1", "chapter 8 verse 28", "11:1-5"
+    const numberFollowup = /(?:chapter\s+)?(\d+)[:\.\s]+(?:verses?\s+)?(\d+)(?:\s*(?:-|to|through)\s*(\d+))?/i;
     const nMatch = normalized.match(numberFollowup);
     if (nMatch) {
       return {
@@ -223,6 +223,7 @@ export function parseScriptureWithContext(
           book: currentContext.book,
           chapter: parseInt(nMatch[1], 10),
           startVerse: parseInt(nMatch[2], 10),
+          endVerse: nMatch[3] ? parseInt(nMatch[3], 10) : undefined,
           translation: detectedTranslation || currentContext.translation
         },
         nextContext: null // successfully stitched and resolved!

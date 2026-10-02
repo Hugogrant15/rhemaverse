@@ -261,6 +261,138 @@ export const THEMATIC_SCRIPTURES: ThematicScripture[] = [
     relatedVerses: [
       { book: 'Matthew', chapter: 28, verse: 19 }
     ]
+  },
+  {
+    id: 'theme-david-goliath',
+    topic: 'David and Goliath',
+    keywords: ['david and goliath', 'goliath', 'slingshot', 'five smooth stones', 'uncircumcised philistine', 'thou comest to me with a sword'],
+    primaryVerse: {
+      book: '1 Samuel',
+      chapter: 17,
+      verse: 45,
+      textSnippet: 'Then said David to the Philistine, Thou comest to me with a sword, and with a spear, and with a shield: but I come to thee in the name of the LORD of hosts.'
+    }
+  },
+  {
+    id: 'theme-noahs-ark',
+    topic: "Noah's Ark & The Flood",
+    keywords: ['noah and the ark', "noah's ark", 'gopher wood', 'the great flood', 'two by two into the ark', 'olive leaf in her mouth'],
+    primaryVerse: {
+      book: 'Genesis',
+      chapter: 7,
+      verse: 1,
+      textSnippet: 'And the LORD said unto Noah, Come thou and all thy house into the ark; for thee have I seen righteous before me in this generation.'
+    }
+  },
+  {
+    id: 'theme-red-sea',
+    topic: 'Parting of the Red Sea',
+    keywords: ['parting of the red sea', 'red sea', 'divide the sea', 'walked upon dry ground through the midst of the sea', 'chariots of pharaoh'],
+    primaryVerse: {
+      book: 'Exodus',
+      chapter: 14,
+      verse: 21,
+      textSnippet: 'And Moses stretched out his hand over the sea; and the LORD caused the sea to go back by a strong east wind all that night, and made the sea dry land, and the waters were divided.'
+    }
+  },
+  {
+    id: 'theme-ten-commandments',
+    topic: 'The Ten Commandments',
+    keywords: ['ten commandments', 'mount sinai', 'tables of stone', 'thou shalt have no other gods', 'written with the finger of god'],
+    primaryVerse: {
+      book: 'Exodus',
+      chapter: 20,
+      verse: 3,
+      textSnippet: 'Thou shalt have no other gods before me.'
+    }
+  },
+  {
+    id: 'theme-beatitudes',
+    topic: 'The Beatitudes / Sermon on the Mount',
+    keywords: ['beatitudes', 'sermon on the mount', 'blessed are the poor in spirit', 'blessed are the meek', 'blessed are the peacemakers'],
+    primaryVerse: {
+      book: 'Matthew',
+      chapter: 5,
+      verse: 3,
+      textSnippet: 'Blessed are the poor in spirit: for theirs is the kingdom of heaven.'
+    }
+  },
+  {
+    id: 'theme-prodigal-son',
+    topic: 'The Prodigal Son',
+    keywords: ['prodigal son', 'lost son', 'riotous living', 'fatted calf', 'for this my son was dead', 'wasted his substance'],
+    primaryVerse: {
+      book: 'Luke',
+      chapter: 15,
+      verse: 24,
+      textSnippet: 'For this my son was dead, and is alive again; he was lost, and is found. And they began to be merry.'
+    }
+  },
+  {
+    id: 'theme-good-samaritan',
+    topic: 'The Good Samaritan',
+    keywords: ['good samaritan', 'fell among thieves', 'who is my neighbour', 'bound up his wounds', 'poured in oil and wine'],
+    primaryVerse: {
+      book: 'Luke',
+      chapter: 10,
+      verse: 33,
+      textSnippet: 'But a certain Samaritan, as he journeyed, came where he was: and when he saw him, he had compassion on him.'
+    }
+  },
+  {
+    id: 'theme-fruit-spirit',
+    topic: 'The Fruit of the Spirit',
+    keywords: ['fruit of the spirit', 'love joy peace longsuffering', 'gentleness goodness faith meekness temperance'],
+    primaryVerse: {
+      book: 'Galatians',
+      chapter: 5,
+      verse: 22,
+      textSnippet: 'But the fruit of the Spirit is love, joy, peace, longsuffering, gentleness, goodness, faith, Meekness, temperance: against such there is no law.'
+    }
+  },
+  {
+    id: 'theme-love-chapter',
+    topic: 'The Love Chapter (Charity)',
+    keywords: ['charity never faileth', 'love is patient love is kind', 'charity suffereth long', 'though i speak with the tongues of men', 'greatest of these is charity'],
+    primaryVerse: {
+      book: '1 Corinthians',
+      chapter: 13,
+      verse: 4,
+      textSnippet: 'Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up.'
+    }
+  },
+  {
+    id: 'theme-faith-hall',
+    topic: 'Faith Hall of Fame',
+    keywords: ['now faith is the substance', 'evidence of things not seen', 'without faith it is impossible to please god', 'faith of abraham'],
+    primaryVerse: {
+      book: 'Hebrews',
+      chapter: 11,
+      verse: 1,
+      textSnippet: 'Now faith is the substance of things hoped for, the evidence of things not seen.'
+    }
+  },
+  {
+    id: 'theme-pentecost',
+    topic: 'The Day of Pentecost',
+    keywords: ['day of pentecost', 'rushing mighty wind', 'cloven tongues like as of fire', 'filled with the holy ghost', 'spoke with other tongues'],
+    primaryVerse: {
+      book: 'Acts',
+      chapter: 2,
+      verse: 4,
+      textSnippet: 'And they were all filled with the Holy Ghost, and began to speak with other tongues, as the Spirit gave them utterance.'
+    }
+  },
+  {
+    id: 'theme-lords-prayer',
+    topic: "The Lord's Prayer",
+    keywords: ['our father which art in heaven', "the lord's prayer", 'hallowed be thy name', 'thy kingdom come thy will be done', 'give us this day our daily bread'],
+    primaryVerse: {
+      book: 'Matthew',
+      chapter: 6,
+      verse: 9,
+      textSnippet: 'After this manner therefore pray ye: Our Father which art in heaven, Hallowed be thy name.'
+    }
   }
 ];
 
