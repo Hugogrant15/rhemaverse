@@ -90,6 +90,8 @@ export const Dashboard: React.FC = () => {
     verse: number;
     rawText: string;
     translation?: string;
+    isThematic?: boolean;
+    themeTitle?: string;
   }) => {
     const activeTranslation = detected.translation || state.selectedTranslation;
     if (detected.translation) {
@@ -97,12 +99,16 @@ export const Dashboard: React.FC = () => {
     }
 
     const verseKey = `${detected.book} ${detected.chapter}:${detected.verse}`;
+    const alertLabel = detected.isThematic
+      ? `${verseKey} (${activeTranslation}) · [Story: ${detected.themeTitle}]`
+      : `${verseKey} (${activeTranslation})`;
+
     updateState({
-      detectedAlert: { verse: `${verseKey} (${activeTranslation})`, confidence: 99 }
+      detectedAlert: { verse: alertLabel, confidence: detected.isThematic ? 96 : 99 }
     });
     setTimeout(() => {
       updateState((prev) => ({ ...prev, detectedAlert: null }));
-    }, 5000);
+    }, 6000);
 
     // Fetch verified scripture text from offline library / cache / cloud
     const result = await fetchScripturePassage(detected.book, detected.chapter, detected.verse, activeTranslation);
@@ -113,12 +119,16 @@ export const Dashboard: React.FC = () => {
       chapter: detected.chapter,
       verse: detected.verse,
       translation: activeTranslation,
-      confidence: 99,
+      confidence: detected.isThematic ? 96 : 99,
       text: result.text
     };
 
     updateState({ activeVerse: verifiedVerse });
-    showToast(`⚡ DETECTED: ${verseKey} (${activeTranslation}) [Source: ${result.source}]`);
+    if (detected.isThematic) {
+      showToast(`✦ THEME DETECTED: "${detected.themeTitle}" ➔ ${verseKey} (${activeTranslation})`);
+    } else {
+      showToast(`⚡ DETECTED: ${verseKey} (${activeTranslation}) [Source: ${result.source}]`);
+    }
 
     if (state.isAutoLive) {
       updateState({ isOnAir: true, isTextCleared: false, isBlackout: false });

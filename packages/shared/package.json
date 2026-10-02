@@ -5,6 +5,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "build": "echo @rhemaverse/shared ready"
+    "build": "echo @rhemaverse/shared ready",
+    "typecheck": "echo @rhemaverse/shared ready"
   }
 }

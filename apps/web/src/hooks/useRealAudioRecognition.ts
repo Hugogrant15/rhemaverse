@@ -1,14 +1,25 @@
-
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { parseScriptureFromText, detectTranslationSwitchIntent } from '../utils/clientScriptureNlp';
+import { parseScriptureWithContext, detectTranslationSwitchIntent, ArmedContext } from '../utils/clientScriptureNlp';
 
 interface AudioRecognitionOptions {
   onTranscript: (text: string, isFinal: boolean) => void;
-  onScriptureDetected: (detected: { book: string; chapter: number; verse: number; rawText: string; translation?: string }) => void;
+  onScriptureDetected: (detected: {
+    book: string;
+    chapter: number;
+    verse: number;
+    rawText: string;
+    translation?: string;
+    isThematic?: boolean;
+    themeTitle?: string;
+  }) => void;
   onTranslationSwitchRequested?: (targetTranslation: string, rawText: string) => void;
 }
 
-export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onTranslationSwitchRequested }: AudioRecognitionOptions) {
+export function useRealAudioRecognition({
+  onTranscript,
+  onScriptureDetected,
+  onTranslationSwitchRequested
+}: AudioRecognitionOptions) {
   const [isListening, setIsListening] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -18,6 +29,8 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<any>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const shouldListenRef = useRef<boolean>(false);
+  const armedContextRef = useRef<ArmedContext | null>(null);
 
   // Monitor real mic volume level
   const updateVolume = useCallback(() => {
@@ -39,13 +52,16 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
   const startListening = async () => {
     try {
       setMicError(null);
+      shouldListenRef.current = true;
 
-      // 1. Request real microphone stream
+      // 1. Request real microphone stream with strict noise cancellation & speech focus
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true
+          autoGainControl: true,
+          channelCount: 1, // Mono channel to filter out ambient stereo noise in church
+          sampleRate: 48000
         }
       });
       mediaStreamRef.current = stream;
@@ -61,7 +77,7 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
       analyserRef.current = analyser;
       updateVolume();
 
-      // 3. Set up Speech Recognition (Native Web Speech API)
+      // 3. Set up Speech Recognition with Keepalive Watchdog
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRecognition) {
         const recognition = new SpeechRecognition();
@@ -76,15 +92,19 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
             if (event.results[i].isFinal) {
               onTranscript(transcript.trim(), true);
 
-              // Run client-side NLP
-              const scripture = parseScriptureFromText(transcript);
+              // Run client-side NLP with Stateful Armed Memory Buffer (10-12s TTL)
+              const { scripture, nextContext } = parseScriptureWithContext(transcript, armedContextRef.current);
+              armedContextRef.current = nextContext;
+
               if (scripture) {
                 onScriptureDetected({
                   book: scripture.book,
                   chapter: scripture.chapter,
                   verse: scripture.startVerse,
                   rawText: transcript,
-                  translation: scripture.translation
+                  translation: scripture.translation,
+                  isThematic: scripture.isThematic,
+                  themeTitle: scripture.themeTitle
                 });
               } else if (onTranslationSwitchRequested) {
                 const requestedTranslation = detectTranslationSwitchIntent(transcript);
@@ -99,29 +119,44 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
 
           if (interimTranscript.trim()) {
             onTranscript(interimTranscript.trim(), false);
-            const liveScripture = parseScriptureFromText(interimTranscript);
-            if (liveScripture) {
+            // Also test live interim speech for instant zero-latency trigger
+            const { scripture, nextContext } = parseScriptureWithContext(interimTranscript, armedContextRef.current);
+            if (nextContext) {
+              armedContextRef.current = nextContext;
+            }
+            if (scripture) {
               onScriptureDetected({
-                book: liveScripture.book,
-                chapter: liveScripture.chapter,
-                verse: liveScripture.startVerse,
+                book: scripture.book,
+                chapter: scripture.chapter,
+                verse: scripture.startVerse,
                 rawText: interimTranscript,
-                translation: liveScripture.translation
+                translation: scripture.translation,
+                isThematic: scripture.isThematic,
+                themeTitle: scripture.themeTitle
               });
             }
           }
         };
 
         recognition.onerror = (e: any) => {
-          console.warn('Speech recognition warning:', e.error);
+          if (e.error !== 'no-speech') {
+            console.warn('Speech recognition warning:', e.error);
+          }
         };
 
+        // Continuous Keepalive Watchdog: Resumes immediately on pauses or silence
         recognition.onend = () => {
-          // Restart if user hasn't explicitly stopped
-          if (isListening && recognitionRef.current) {
+          if (shouldListenRef.current && recognitionRef.current) {
             try {
               recognition.start();
-            } catch {}
+            } catch {
+              // Retry in 50ms if browser was closing pipe
+              setTimeout(() => {
+                if (shouldListenRef.current && recognitionRef.current) {
+                  try { recognition.start(); } catch {}
+                }
+              }, 50);
+            }
           }
         };
 
@@ -136,10 +171,14 @@ export function useRealAudioRecognition({ onTranscript, onScriptureDetected, onT
       console.error('Microphone error:', err);
       setMicError(err.message || 'Microphone access denied');
       setIsListening(false);
+      shouldListenRef.current = false;
     }
   };
 
   const stopListening = () => {
+    shouldListenRef.current = false;
+    armedContextRef.current = null;
+
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }

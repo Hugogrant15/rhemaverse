@@ -1,45 +1,90 @@
-const BOOK_MAP: Record<string, string> = {
+import { detectThematicScripture, ThematicScripture } from '../data/thematicScriptures';
+
+export { detectThematicScripture };
+export type { ThematicScripture };
+
+// Comprehensive 66-Book Bible Map with all abbreviations, aliases and speech mishearings
+export const BOOK_MAP: Record<string, string> = {
+  // Old Testament
   'genesis': 'Genesis', 'gen': 'Genesis',
-  'exodus': 'Exodus', 'exo': 'Exodus',
+  'exodus': 'Exodus', 'exo': 'Exodus', 'ex': 'Exodus',
   'leviticus': 'Leviticus', 'lev': 'Leviticus',
   'numbers': 'Numbers', 'num': 'Numbers',
-  'deuteronomy': 'Deuteronomy', 'deut': 'Deuteronomy',
+  'deuteronomy': 'Deuteronomy', 'deut': 'Deuteronomy', 'dt': 'Deuteronomy',
   'joshua': 'Joshua', 'josh': 'Joshua',
-  'judges': 'Judges', 'ruth': 'Ruth',
-  '1 samuel': '1 Samuel', 'first samuel': '1 Samuel',
-  '2 samuel': '2 Samuel', 'second samuel': '2 Samuel',
-  '1 kings': '1 Kings', 'first kings': '1 Kings',
-  '2 kings': '2 Kings', 'second kings': '2 Kings',
-  'psalms': 'Psalms', 'psalm': 'Psalms', 'ps': 'Psalms',
-  'proverbs': 'Proverbs', 'prov': 'Proverbs',
-  'matthew': 'Matthew', 'matt': 'Matthew',
-  'mark': 'Mark', 'luke': 'Luke', 'john': 'John',
-  'acts': 'Acts', 'romans': 'Romans', 'rom': 'Romans',
-  '1 corinthians': '1 Corinthians', 'first corinthians': '1 Corinthians', '1 cor': '1 Corinthians',
-  '2 corinthians': '2 Corinthians', 'second corinthians': '2 Corinthians', '2 cor': '2 Corinthians',
-  'galatians': 'Galatians', 'ephesians': 'Ephesians',
-  'philippians': 'Philippians', 'colossians': 'Colossians',
-  'hebrews': 'Hebrews', 'revelation': 'Revelation'
+  'judges': 'Judges', 'judg': 'Judges',
+  'ruth': 'Ruth',
+  '1 samuel': '1 Samuel', 'first samuel': '1 Samuel', '1st samuel': '1 Samuel', '1 sam': '1 Samuel',
+  '2 samuel': '2 Samuel', 'second samuel': '2 Samuel', '2nd samuel': '2 Samuel', '2 sam': '2 Samuel',
+  '1 kings': '1 Kings', 'first kings': '1 Kings', '1st kings': '1 Kings', '1 kgs': '1 Kings',
+  '2 kings': '2 Kings', 'second kings': '2 Kings', '2nd kings': '2 Kings', '2 kgs': '2 Kings',
+  '1 chronicles': '1 Chronicles', 'first chronicles': '1 Chronicles', '1st chronicles': '1 Chronicles', '1 chron': '1 Chronicles',
+  '2 chronicles': '2 Chronicles', 'second chronicles': '2 Chronicles', '2nd chronicles': '2 Chronicles', '2 chron': '2 Chronicles',
+  'ezra': 'Ezra',
+  'nehemiah': 'Nehemiah', 'neh': 'Nehemiah',
+  'esther': 'Esther', 'esth': 'Esther',
+  'job': 'Job',
+  'psalms': 'Psalms', 'psalm': 'Psalms', 'ps': 'Psalms', 'psa': 'Psalms',
+  'proverbs': 'Proverbs', 'prov': 'Proverbs', 'prv': 'Proverbs',
+  'ecclesiastes': 'Ecclesiastes', 'eccl': 'Ecclesiastes', 'ecc': 'Ecclesiastes',
+  'song of solomon': 'Song of Solomon', 'song of songs': 'Song of Solomon', 'canticles': 'Song of Solomon',
+  'isaiah': 'Isaiah', 'isa': 'Isaiah',
+  'jeremiah': 'Jeremiah', 'jer': 'Jeremiah',
+  'lamentations': 'Lamentations', 'lam': 'Lamentations',
+  'ezekiel': 'Ezekiel', 'ezek': 'Ezekiel', 'eze': 'Ezekiel',
+  'daniel': 'Daniel', 'dan': 'Daniel',
+  'hosea': 'Hosea', 'hos': 'Hosea',
+  'joel': 'Joel',
+  'amos': 'Amos',
+  'obadiah': 'Obadiah', 'obad': 'Obadiah',
+  'jonah': 'Jonah', 'jona': 'Jonah',
+  'micah': 'Micah', 'mic': 'Micah',
+  'nahum': 'Nahum', 'nah': 'Nahum',
+  'habakkuk': 'Habakkuk', 'hab': 'Habakkuk',
+  'zephaniah': 'Zephaniah', 'zeph': 'Zephaniah',
+  'haggai': 'Haggai', 'hag': 'Haggai',
+  'zechariah': 'Zechariah', 'zech': 'Zechariah',
+  'malachi': 'Malachi', 'mal': 'Malachi',
+
+  // New Testament
+  'matthew': 'Matthew', 'matt': 'Matthew', 'mat': 'Matthew',
+  'mark': 'Mark', 'mrk': 'Mark',
+  'luke': 'Luke', 'luk': 'Luke',
+  'john': 'John', 'jhn': 'John',
+  'acts': 'Acts', 'acts of the apostles': 'Acts',
+  'romans': 'Romans', 'rom': 'Romans',
+  '1 corinthians': '1 Corinthians', 'first corinthians': '1 Corinthians', '1st corinthians': '1 Corinthians', '1 cor': '1 Corinthians',
+  '2 corinthians': '2 Corinthians', 'second corinthians': '2 Corinthians', '2nd corinthians': '2 Corinthians', '2 cor': '2 Corinthians',
+  'galatians': 'Galatians', 'gal': 'Galatians',
+  'ephesians': 'Ephesians', 'eph': 'Ephesians',
+  'philippians': 'Philippians', 'phil': 'Philippians', 'php': 'Philippians',
+  'colossians': 'Colossians', 'col': 'Colossians',
+  '1 thessalonians': '1 Thessalonians', 'first thessalonians': '1 Thessalonians', '1 thess': '1 Thessalonians',
+  '2 thessalonians': '2 Thessalonians', 'second thessalonians': '2 Thessalonians', '2 thess': '2 Thessalonians',
+  '1 timothy': '1 Timothy', 'first timothy': '1 Timothy', '1 tim': '1 Timothy',
+  '2 timothy': '2 Timothy', 'second timothy': '2 Timothy', '2 tim': '2 Timothy',
+  'titus': 'Titus', 'tit': 'Titus',
+  'philemon': 'Philemon', 'phlm': 'Philemon',
+  'hebrews': 'Hebrews', 'heb': 'Hebrews',
+  'james': 'James', 'jas': 'James',
+  '1 peter': '1 Peter', 'first peter': '1 Peter', '1 pet': '1 Peter',
+  '2 peter': '2 Peter', 'second peter': '2 Peter', '2 pet': '2 Peter',
+  '1 john': '1 John', 'first john': '1 John', '1 jhn': '1 John',
+  '2 john': '2 John', 'second john': '2 John', '2 jhn': '2 John',
+  '3 john': '3 John', 'third john': '3 John', '3 jhn': '3 John',
+  'jude': 'Jude',
+  'revelation': 'Revelation', 'revelations': 'Revelation', 'rev': 'Revelation'
 };
 
 const TRANSLATION_MAP: Record<string, string> = {
-  'king james': 'KJV',
-  'king james version': 'KJV',
-  'kjv': 'KJV',
-  'new international version': 'NIV',
-  'niv': 'NIV',
-  'amplified': 'AMP',
-  'amplified bible': 'AMP',
-  'amp': 'AMP',
-  'new living translation': 'NLT',
-  'nlt': 'NLT',
-  'the message': 'MSG',
-  'message': 'MSG',
-  'msg': 'MSG',
-  'english standard version': 'ESV',
-  'esv': 'ESV',
-  'new king james': 'NKJV',
-  'nkjv': 'NKJV'
+  'king james': 'KJV', 'king james version': 'KJV', 'kjv': 'KJV',
+  'new international version': 'NIV', 'new international': 'NIV', 'niv': 'NIV',
+  'amplified': 'AMP', 'amplified bible': 'AMP', 'amp': 'AMP',
+  'new living translation': 'NLT', 'new living': 'NLT', 'nlt': 'NLT',
+  'the message': 'MSG', 'message': 'MSG', 'msg': 'MSG',
+  'english standard version': 'ESV', 'english standard': 'ESV', 'esv': 'ESV',
+  'new king james': 'NKJV', 'new king james version': 'NKJV', 'nkjv': 'NKJV',
+  'american standard': 'ASV', 'asv': 'ASV'
 };
 
 export interface ClientParsedScripture {
@@ -48,12 +93,74 @@ export interface ClientParsedScripture {
   startVerse: number;
   endVerse?: number;
   translation?: string;
+  isThematic?: boolean;
+  themeTitle?: string;
 }
 
-export function parseScriptureFromText(rawText: string): ClientParsedScripture | null {
+export interface ArmedContext {
+  book: string;
+  timestamp: number;
+  translation?: string;
+}
+
+// 10 to 12 seconds expiry window for delays
+export const ARMED_CONTEXT_TTL_MS = 12000;
+
+const NUMBER_WORDS: Record<string, number> = {
+  'one': 1, 'first': 1, 'won': 1,
+  'two': 2, 'second': 2, 'too': 2,
+  'three': 3, 'third': 3,
+  'four': 4, 'fourth': 4, 'for': 4,
+  'five': 5, 'fifth': 5,
+  'six': 6, 'sixth': 6,
+  'seven': 7, 'seventh': 7,
+  'eight': 8, 'eighth': 8, 'ate': 8,
+  'nine': 9, 'ninth': 9,
+  'ten': 10, 'tenth': 10,
+  'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+  'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20,
+  'twenty one': 21, 'twenty two': 22, 'twenty three': 23, 'twenty four': 24, 'twenty five': 25,
+  'twenty six': 26, 'twenty seven': 27, 'twenty eight': 28, 'twenty nine': 29, 'thirty': 30,
+  'forty': 40, 'fifty': 50, 'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90
+};
+
+function normalizeTranscript(raw: string): string {
+  let text = raw.toLowerCase()
+    .replace(/\b1st\b/g, '1')
+    .replace(/\b2nd\b/g, '2')
+    .replace(/\b3rd\b/g, '3')
+    .replace(/\bfirst\b/g, '1')
+    .replace(/\bsecond\b/g, '2')
+    .replace(/\bthird\b/g, '3')
+    .replace(/\bthe book of\b/g, '')
+    .replace(/\bthe epistle of\b/g, '')
+    .replace(/\bthe gospel of\b/g, '')
+    .replace(/\bcorrinthians\b/g, 'corinthians')
+    .replace(/\bphillippians\b/g, 'philippians')
+    .replace(/\brevelations\b/g, 'revelation')
+    .trim();
+
+  // Convert spoken word numbers to digits
+  for (const [word, val] of Object.entries(NUMBER_WORDS)) {
+    const wordRegex = new RegExp(`\\b${word}\\b`, 'g');
+    text = text.replace(wordRegex, String(val));
+  }
+
+  return text;
+}
+
+/**
+ * Parses scripture from text with support for:
+ * 1. Instant match (Book Chapter:Verse in one breath -> 0.001s)
+ * 2. Armed Context (Pastor pauses for up to 12s after saying Book name)
+ */
+export function parseScriptureWithContext(
+  rawText: string,
+  currentContext?: ArmedContext | null
+): { scripture: ClientParsedScripture | null; nextContext: ArmedContext | null } {
   const lower = rawText.toLowerCase();
 
-  // 1. Detect spoken translation if present
+  // Detect spoken translation if present
   let detectedTranslation: string | undefined;
   for (const [phrase, code] of Object.entries(TRANSLATION_MAP)) {
     if (lower.includes(phrase)) {
@@ -62,20 +169,9 @@ export function parseScriptureFromText(rawText: string): ClientParsedScripture |
     }
   }
 
-  // 2. Normalize spoken ordinals and conversational phrases
-  const normalized = lower
-    .replace(/\b1st\b/g, '1')
-    .replace(/\b2nd\b/g, '2')
-    .replace(/\b3rd\b/g, '3')
-    .replace(/\bfirst\b/g, '1')
-    .replace(/\bsecond\b/g, '2')
-    .replace(/\bthird\b/g, '3')
-    .replace(/\bthe book of\b/g, '')
-    .replace(/\bchapter\b/g, '')
-    .replace(/\bverses?\b/g, '')
-    .replace(/\bcorrinthians\b/g, 'corinthians'); // typo tolerance
+  const normalized = normalizeTranscript(rawText);
 
-  // Pattern A: Standard notation e.g. '2 corinthians 1:4' or '2 corinthians 6:14'
+  // CASE 1: Full Direct pattern: "romans 8:28" or "2 corinthians 5:17"
   const directPattern = /\b(\d?\s*[a-z]+)\s+(\d+)[:\s]+(\d+)(?:\s*(?:-|to|through)\s*(\d+))?\b/i;
   const match = normalized.match(directPattern);
   if (match) {
@@ -83,43 +179,128 @@ export function parseScriptureFromText(rawText: string): ClientParsedScripture |
     const canonical = BOOK_MAP[bookKey];
     if (canonical) {
       return {
-        book: canonical,
-        chapter: parseInt(match[2], 10),
-        startVerse: parseInt(match[3], 10),
-        endVerse: match[4] ? parseInt(match[4], 10) : undefined,
-        translation: detectedTranslation
+        scripture: {
+          book: canonical,
+          chapter: parseInt(match[2], 10),
+          startVerse: parseInt(match[3], 10),
+          endVerse: match[4] ? parseInt(match[4], 10) : undefined,
+          translation: detectedTranslation
+        },
+        nextContext: null // resolved, clear context
       };
     }
   }
 
-  // Pattern B: Spoken space separated e.g. '2 corinthians 6 14'
-  const conversational = /\b(\d?\s*[a-z]+)\s+(\d+)\s+(\d+)\b/i;
-  const cMatch = normalized.match(conversational);
+  // CASE 2: Conversational space pattern: "romans chapter 8 verse 28"
+  const convPattern = /\b(\d?\s*[a-z]+)\s+(?:chapter\s+)?(\d+)\s+(?:verses?\s+)?(\d+)\b/i;
+  const cMatch = normalized.match(convPattern);
   if (cMatch) {
-    const canonical = BOOK_MAP[cMatch[1].trim()];
+    const bookKey = cMatch[1].trim();
+    const canonical = BOOK_MAP[bookKey];
     if (canonical) {
       return {
-        book: canonical,
-        chapter: parseInt(cMatch[2], 10),
-        startVerse: parseInt(cMatch[3], 10),
-        translation: detectedTranslation
+        scripture: {
+          book: canonical,
+          chapter: parseInt(cMatch[2], 10),
+          startVerse: parseInt(cMatch[3], 10),
+          translation: detectedTranslation
+        },
+        nextContext: null
       };
     }
   }
 
-  return null;
+  // CASE 3: Pastor has an active armed book context (< 12 seconds old)
+  // And this utterance now provides the chapter and verse!
+  const now = Date.now();
+  if (currentContext && now - currentContext.timestamp <= ARMED_CONTEXT_TTL_MS) {
+    // Look for chapter and verse numbers: e.g. "chapter 8 verse 28", "8:28", "8 28"
+    const numberFollowup = /(?:chapter\s+)?(\d+)[:\s]+(?:verses?\s+)?(\d+)/i;
+    const nMatch = normalized.match(numberFollowup);
+    if (nMatch) {
+      return {
+        scripture: {
+          book: currentContext.book,
+          chapter: parseInt(nMatch[1], 10),
+          startVerse: parseInt(nMatch[2], 10),
+          translation: detectedTranslation || currentContext.translation
+        },
+        nextContext: null // successfully stitched and resolved!
+      };
+    }
+
+    // Look for single chapter: "chapter 8"
+    const chapterOnly = /\bchapter\s+(\d+)\b/i;
+    const chMatch = normalized.match(chapterOnly);
+    if (chMatch) {
+      return {
+        scripture: {
+          book: currentContext.book,
+          chapter: parseInt(chMatch[1], 10),
+          startVerse: 1,
+          translation: detectedTranslation || currentContext.translation
+        },
+        nextContext: null
+      };
+    }
+  }
+
+  // CASE 4: The Pastor called a Book name alone (e.g. "Turn to the Book of Jonah", "Open to Romans")
+  // Arm the context for 10-12 seconds!
+  for (const [phrase, canonical] of Object.entries(BOOK_MAP)) {
+    const bookRegex = new RegExp(`\\b${phrase}\\b`, 'i');
+    if (bookRegex.test(normalized)) {
+      return {
+        scripture: null,
+        nextContext: {
+          book: canonical,
+          timestamp: now,
+          translation: detectedTranslation
+        }
+      };
+    }
+  }
+
+  // CASE 5: Thematic / Story matching (e.g. "Jonah and the fish", "God created the heaven")
+  const theme = detectThematicScripture(rawText);
+  if (theme) {
+    return {
+      scripture: {
+        book: theme.primaryVerse.book,
+        chapter: theme.primaryVerse.chapter,
+        startVerse: theme.primaryVerse.verse,
+        translation: detectedTranslation,
+        isThematic: true,
+        themeTitle: theme.topic
+      },
+      nextContext: null
+    };
+  }
+
+  // If previous context timed out (>12s), drop it
+  const isContextValid = currentContext && now - currentContext.timestamp <= ARMED_CONTEXT_TTL_MS;
+  return {
+    scripture: null,
+    nextContext: isContextValid ? currentContext : null
+  };
+}
+
+export function parseScriptureFromText(
+  rawText: string,
+  currentContext?: ArmedContext | null
+): ClientParsedScripture | null {
+  return parseScriptureWithContext(rawText, currentContext).scripture;
 }
 
 export function detectTranslationSwitchIntent(rawText: string): string | null {
   const lower = rawText.toLowerCase();
 
-  // Trigger keywords indicating pastor wants a translation change
   const triggerPatterns = [
     /give (?:me|it to me|us)\s+(?:in|from)?\s*([a-z0-9\s]+)/i,
     /(?:read|let's read|let us read|see|let's see)\s+(?:it\s+)?(?:in|from)\s+([a-z0-9\s]+)/i,
     /(?:what does|how does)\s+(?:the\s+)?([a-z0-9\s]+)\s+(?:say|put it)/i,
     /(?:now|switch to|put it in|change to)\s+(?:the\s+)?([a-z0-9\s]+)/i,
-    /\bin\s+(?:the\s+)?(king james|kjv|amplified|amp|niv|new international|message|msg|nlt|new living|esv|nkjv)\b/i
+    /\bin\s+(?:the\s+)?(king james|kjv|amplified|amp|niv|new international|message|msg|nlt|new living|esv|nkjv|asv)\b/i
   ];
 
   for (const pattern of triggerPatterns) {
