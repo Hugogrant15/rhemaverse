@@ -11,6 +11,7 @@ interface AudioRecognitionOptions {
     translation?: string;
     isThematic?: boolean;
     themeTitle?: string;
+    relatedPassages?: string[];
   }) => void;
   onTranslationSwitchRequested?: (targetTranslation: string, rawText: string) => void;
 }
@@ -104,7 +105,8 @@ export function useRealAudioRecognition({
                   rawText: transcript,
                   translation: scripture.translation,
                   isThematic: scripture.isThematic,
-                  themeTitle: scripture.themeTitle
+                  themeTitle: scripture.themeTitle,
+                  relatedPassages: scripture.relatedPassages
                 });
               } else if (onTranslationSwitchRequested) {
                 const requestedTranslation = detectTranslationSwitchIntent(transcript);
@@ -132,7 +134,8 @@ export function useRealAudioRecognition({
                 rawText: interimTranscript,
                 translation: scripture.translation,
                 isThematic: scripture.isThematic,
-                themeTitle: scripture.themeTitle
+                themeTitle: scripture.themeTitle,
+                relatedPassages: scripture.relatedPassages
               });
             }
           }

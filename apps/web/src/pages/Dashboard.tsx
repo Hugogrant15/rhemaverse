@@ -92,6 +92,7 @@ export const Dashboard: React.FC = () => {
     translation?: string;
     isThematic?: boolean;
     themeTitle?: string;
+    relatedPassages?: string[];
   }) => {
     const activeTranslation = detected.translation || state.selectedTranslation;
     if (detected.translation) {
@@ -100,11 +101,16 @@ export const Dashboard: React.FC = () => {
 
     const verseKey = `${detected.book} ${detected.chapter}:${detected.verse}`;
     const alertLabel = detected.isThematic
-      ? `${verseKey} (${activeTranslation}) · [Story: ${detected.themeTitle}]`
+      ? `${verseKey} (${activeTranslation}) · [Topic: ${detected.themeTitle}]`
       : `${verseKey} (${activeTranslation})`;
 
     updateState({
-      detectedAlert: { verse: alertLabel, confidence: detected.isThematic ? 96 : 99 }
+      detectedAlert: { verse: alertLabel, confidence: detected.isThematic ? 96 : 99 },
+      detectedTopic: detected.isThematic ? {
+        topic: detected.themeTitle || 'Sermon Theme',
+        primaryVerse: `${verseKey} (${activeTranslation})`,
+        relatedVerses: detected.relatedPassages || []
+      } : state.detectedTopic
     });
     setTimeout(() => {
       updateState((prev) => ({ ...prev, detectedAlert: null }));

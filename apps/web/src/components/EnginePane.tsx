@@ -1,9 +1,10 @@
 import { ManualScriptureDropdownBar } from './ManualScriptureDropdownBar';
 import { parseScriptureFromText } from '../utils/clientScriptureNlp';
 import { fetchScripturePassage } from '../services/bibleService';
+import { OPEN_BIBLE_TOPICS, findTopicalMatch, BibleTopic } from '../data/openBibleTopical';
 
 import React, { useState } from 'react';
-import { Search, Book, Sparkles, Eye, Play, ChevronDown, Check, Mic, ShieldAlert, ChevronUp } from 'lucide-react';
+import { Search, Book, Sparkles, Eye, Play, ChevronDown, Check, Mic, ShieldAlert, ChevronUp, Layers, Tag, X } from 'lucide-react';
 import { SAMPLE_VERSES, VerseItem } from '../data/sampleData';
 import { StudioState } from '../stores/studioStore';
 
@@ -29,10 +30,25 @@ const TRANSLATION_NAMES: Record<string, string> = {
   'TWI-KR': 'Twi Fante'
 };
 
+const TOPIC_CATEGORIES = [
+  'All',
+  'Finances',
+  'Spiritual Warfare',
+  'Healing & Health',
+  'Holy Spirit',
+  'Faith & Prayer',
+  'Peace & Comfort',
+  'Family & Love',
+  'Salvation & Grace',
+  'Wisdom & Destiny'
+];
+
 export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [verses, setVerses] = useState<VerseItem[]>(SAMPLE_VERSES);
   const [showManualBackup, setShowManualBackup] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [showTopicExplorer, setShowTopicExplorer] = useState(false);
 
   const handleSearch = (q: string) => {
     setSearchQuery(q);
@@ -44,6 +60,22 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
       `${v.book} ${v.chapter}:${v.verse} ${v.text}`.toLowerCase().includes(q.toLowerCase())
     );
     setVerses(filtered);
+  };
+
+  const handleLoadTopicVerse = async (book: string, chapter: number, verse: number) => {
+    const tr = state.selectedTranslation;
+    const res = await fetchScripturePassage(book, chapter, verse, tr);
+    const newVerse: VerseItem = {
+      id: `${book}-${chapter}-${verse}-${tr}`.toLowerCase(),
+      book,
+      chapter,
+      verse,
+      translation: tr,
+      confidence: 99,
+      text: res.text
+    };
+    setVerses((prev) => [newVerse, ...prev.filter((v) => v.id !== newVerse.id)]);
+    handleGoLive(newVerse);
   };
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
@@ -64,17 +96,22 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
         text: res.text
       };
       setVerses([foundVerse, ...SAMPLE_VERSES]);
-      
+
       const alertLabel = parsed.isThematic && parsed.themeTitle
-        ? `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr}) · [Story: ${parsed.themeTitle}]`
+        ? `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr}) · [Topic: ${parsed.themeTitle}]`
         : `${parsed.book} ${parsed.chapter}:${parsed.startVerse}`;
-        
+
       updateState({
         activeVerse: foundVerse,
         isOnAir: true,
         isTextCleared: false,
         isBlackout: false,
-        detectedAlert: { verse: alertLabel, confidence: parsed.isThematic ? 96 : 98 }
+        detectedAlert: { verse: alertLabel, confidence: parsed.isThematic ? 96 : 98 },
+        detectedTopic: parsed.isThematic ? {
+          topic: parsed.themeTitle || 'Sermon Theme',
+          primaryVerse: `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr})`,
+          relatedVerses: parsed.relatedPassages || []
+        } : state.detectedTopic
       });
     }
   };
@@ -165,16 +202,39 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
             <span>★ {state.selectedTranslation} — {TRANSLATION_NAMES[state.selectedTranslation] || 'Bible Translation'}</span>
           </div>
 
-          {/* Collapsible Manual Backup Trigger Button */}
-          <button
-            type="button"
-            onClick={() => setShowManualBackup(!showManualBackup)}
-            className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 transition px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700/60"
-            title="Open manual scripture selector (backup override only)"
-          >
-            <ShieldAlert className="w-3 h-3 text-amber-500" />
-            <span>Manual Backup {showManualBackup ? '▲' : '▼'}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {/* OpenBible Sermon Topics Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowTopicExplorer(!showTopicExplorer);
+                if (showManualBackup) setShowManualBackup(false);
+              }}
+              className={`flex items-center gap-1 text-[10px] font-semibold transition px-2 py-0.5 rounded border ${
+                showTopicExplorer
+                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/40'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700/60'
+              }`}
+              title="Browse OpenBible sermon topics & thematic references"
+            >
+              <Tag className="w-3 h-3 text-amber-500" />
+              <span>Sermon Topics {showTopicExplorer ? '▲' : '▼'}</span>
+            </button>
+
+            {/* Collapsible Manual Backup Trigger Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowManualBackup(!showManualBackup);
+                if (showTopicExplorer) setShowTopicExplorer(false);
+              }}
+              className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 transition px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700/60"
+              title="Open manual scripture selector (backup override only)"
+            >
+              <ShieldAlert className="w-3 h-3 text-amber-500" />
+              <span>Manual {showManualBackup ? '▲' : '▼'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Compare With Tags */}
@@ -208,6 +268,71 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
           ))}
         </div>
 
+        {/* Collapsible Topic Explorer Section */}
+        {showTopicExplorer && (
+          <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900/90 border border-amber-500/30 space-y-2 mt-1.5 animate-fade-in shadow-inner">
+            <div className="flex items-center justify-between text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+              <span className="flex items-center gap-1">
+                <Tag className="w-3 h-3" />
+                <span>OPENBIBLE TOPICAL LIBRARY (1-TAP SCRIPTURE)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowTopicExplorer(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Category Pills */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-thin">
+              {TOPIC_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap transition ${
+                    selectedCategory === cat
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {/* Topics for this category */}
+            <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+              {OPEN_BIBLE_TOPICS.filter((t) => selectedCategory === 'All' || t.category === selectedCategory).map((t) => (
+                <div
+                  key={t.id}
+                  className="p-1.5 rounded bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block truncate">
+                      {t.topic}
+                    </span>
+                    <span className="text-[9px] text-slate-500 block truncate">
+                      {t.summary}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => handleLoadTopicVerse(t.primaryVerse.book, t.primaryVerse.chapter, t.primaryVerse.verse)}
+                      className="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-slate-950 text-[10px] font-mono font-bold border border-amber-500/30 transition"
+                      title={`Go live with ${t.primaryVerse.label}`}
+                    >
+                      {t.primaryVerse.label}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Collapsed by default: Manual Backup Section */}
         {showManualBackup && (
           <div className="p-2 rounded-lg bg-amber-500/5 border border-amber-500/30 space-y-1.5 mt-1.5 animate-fade-in">
@@ -239,6 +364,59 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
 
       {/* Suggested Scripture Cards: Driven by Voice AI */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {/* Active Detected Sermon Topic Banner Card */}
+        {state.detectedTopic && (
+          <div className="p-3 rounded-xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-transparent border border-amber-500/40 shadow-sm space-y-2 animate-fade-in">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Topic: {state.detectedTopic.topic}
+                </span>
+                <span className="text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">
+                  AI TOPIC
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateState({ detectedTopic: null })}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                title="Dismiss topic alert"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap pt-0.5">
+              <span className="text-[10px] text-slate-500 font-semibold">Primary Passage:</span>
+              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 font-mono">
+                {state.detectedTopic.primaryVerse}
+              </span>
+            </div>
+
+            {state.detectedTopic.relatedVerses && state.detectedTopic.relatedVerses.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200 dark:border-slate-800/60">
+                <span className="text-[10px] text-slate-500 font-medium">Related:</span>
+                {state.detectedTopic.relatedVerses.map((relLabel) => (
+                  <button
+                    key={relLabel}
+                    type="button"
+                    onClick={async () => {
+                      const parsed = parseScriptureFromText(relLabel);
+                      if (parsed) {
+                        await handleLoadTopicVerse(parsed.book, parsed.chapter, parsed.startVerse);
+                      }
+                    }}
+                    className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-500 hover:text-slate-950 transition border border-slate-300 dark:border-slate-700/80"
+                  >
+                    {relLabel}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-between text-[11px]">
           <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
             <Sparkles className="w-3.5 h-3.5" />

@@ -1,7 +1,8 @@
 import { detectThematicScripture, ThematicScripture } from '../data/thematicScriptures';
+import { findTopicalMatch, BibleTopic, OPEN_BIBLE_TOPICS } from '../data/openBibleTopical';
 
-export { detectThematicScripture };
-export type { ThematicScripture };
+export { detectThematicScripture, findTopicalMatch, OPEN_BIBLE_TOPICS };
+export type { ThematicScripture, BibleTopic };
 
 // Comprehensive 66-Book Bible Map with all abbreviations, aliases and speech mishearings
 export const BOOK_MAP: Record<string, string> = {
@@ -95,6 +96,7 @@ export interface ClientParsedScripture {
   translation?: string;
   isThematic?: boolean;
   themeTitle?: string;
+  relatedPassages?: string[];
 }
 
 export interface ArmedContext {
@@ -273,6 +275,23 @@ export function parseScriptureWithContext(
         translation: detectedTranslation,
         isThematic: true,
         themeTitle: theme.topic
+      },
+      nextContext: null
+    };
+  }
+
+  // CASE 6: OpenBible Topical Dictionary Matching (e.g. "tithing and offering", "walking in the spirit", "overcoming fear")
+  const topical = findTopicalMatch(rawText);
+  if (topical) {
+    return {
+      scripture: {
+        book: topical.primaryVerse.book,
+        chapter: topical.primaryVerse.chapter,
+        startVerse: topical.primaryVerse.verse,
+        translation: detectedTranslation,
+        isThematic: true,
+        themeTitle: topical.topic,
+        relatedPassages: topical.relatedVerses.map(r => r.label)
       },
       nextContext: null
     };

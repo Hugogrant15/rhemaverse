@@ -23,6 +23,13 @@ export interface StudioState {
   fontScale: number;
   serviceName: string;
   quickRecallList: VerseItem[];
+  detectedTopic?: {
+    topic: string;
+    category?: string;
+    summary?: string;
+    primaryVerse: string;
+    relatedVerses: string[];
+  } | null;
 }
 
 const defaultState: StudioState = {
