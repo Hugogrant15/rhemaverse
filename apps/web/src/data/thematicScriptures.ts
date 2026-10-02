@@ -393,6 +393,97 @@ export const THEMATIC_SCRIPTURES: ThematicScripture[] = [
       verse: 9,
       textSnippet: 'After this manner therefore pray ye: Our Father which art in heaven, Hallowed be thy name.'
     }
+  },
+  {
+    id: 'theme-fig-tree',
+    topic: 'Jesus & The Fig Tree',
+    keywords: ['fig tree', 'cursed the fig tree', 'barren fig tree', 'withered away', 'nothing on it but leaves', 'parable of the fig tree'],
+    primaryVerse: {
+      book: 'Matthew',
+      chapter: 21,
+      verse: 19,
+      textSnippet: 'And when he saw a fig tree in the way, he came to it, and found nothing thereon, but leaves only, and said unto it, Let no fruit grow on thee henceforward for ever. And presently the fig tree withered away.'
+    },
+    relatedVerses: [
+      { book: 'Mark', chapter: 11, verse: 21 },
+      { book: 'Luke', chapter: 13, verse: 6 }
+    ]
+  },
+  {
+    id: 'theme-tree-rivers',
+    topic: 'Tree Planted by the Rivers of Water',
+    keywords: ['tree planted by the rivers', 'tree planted by the water', 'rivers of water', 'leaf shall not wither', 'fruit in his season', 'tree planted by rivers of water'],
+    primaryVerse: {
+      book: 'Psalms',
+      chapter: 1,
+      verse: 3,
+      textSnippet: 'And he shall be like a tree planted by the rivers of water, that bringeth forth his fruit in his season; his leaf also shall not wither; and whatsoever he doeth shall prosper.'
+    },
+    relatedVerses: [
+      { book: 'Jeremiah', chapter: 17, verse: 8 }
+    ]
+  },
+  {
+    id: 'theme-born-again',
+    topic: 'Being Born Again / The New Birth',
+    keywords: ['born again', 'except a man be born again', 'nicodemus', 'born of water and of the spirit', 'new birth', 'kingdom of god except a man be born'],
+    primaryVerse: {
+      book: 'John',
+      chapter: 3,
+      verse: 3,
+      textSnippet: 'Jesus answered and said unto him, Verily, verily, I say unto thee, Except a man be born again, he cannot see the kingdom of God.'
+    },
+    relatedVerses: [
+      { book: 'John', chapter: 3, verse: 5 },
+      { book: '1 Peter', chapter: 1, verse: 23 },
+      { book: '2 Corinthians', chapter: 5, verse: 17 }
+    ]
+  },
+  {
+    id: 'theme-seed-abraham',
+    topic: 'The Seed of Abraham',
+    keywords: ['seed of abraham', "abraham's seed", 'heirs according to the promise', 'blessing of abraham', 'if ye be christ then are ye abraham'],
+    primaryVerse: {
+      book: 'Galatians',
+      chapter: 3,
+      verse: 29,
+      textSnippet: "And if ye be Christ's, then are ye Abraham's seed, and heirs according to the promise."
+    },
+    relatedVerses: [
+      { book: 'Genesis', chapter: 22, verse: 18 },
+      { book: 'Galatians', chapter: 3, verse: 16 }
+    ]
+  },
+  {
+    id: 'theme-story-isaac',
+    topic: 'The Story of Isaac / Sacrifice & Sowing',
+    keywords: ['story of isaac', 'offering of isaac', 'sacrifice of isaac', 'thine only son isaac', 'isaac sowed in that land', 'hundredfold in the same year', 'god will provide himself a lamb', 'ram in the thicket'],
+    primaryVerse: {
+      book: 'Genesis',
+      chapter: 22,
+      verse: 2,
+      textSnippet: 'And he said, Take now thy son, thine only son Isaac, whom thou lovest, and get thee into the land of Moriah; and offer him there for a burnt offering upon one of the mountains which I will tell thee of.'
+    },
+    relatedVerses: [
+      { book: 'Genesis', chapter: 22, verse: 14 },
+      { book: 'Genesis', chapter: 26, verse: 12 }
+    ]
+  },
+  {
+    id: 'theme-benefits-righteousness',
+    topic: 'Benefits & Blessings of Righteousness',
+    keywords: ['benefits of righteousness', 'blessings of righteousness', 'bless the righteous', 'compass him as with a shield', 'eyes of the lord are upon the righteous', 'righteous shall flourish', 'righteousness exalteth'],
+    primaryVerse: {
+      book: 'Psalms',
+      chapter: 5,
+      verse: 12,
+      textSnippet: 'For thou, LORD, wilt bless the righteous; with favour wilt thou compass him as with a shield.'
+    },
+    relatedVerses: [
+      { book: 'Psalms', chapter: 34, verse: 15 },
+      { book: 'Proverbs', chapter: 10, verse: 6 },
+      { book: 'Proverbs', chapter: 11, verse: 18 }
+    ]
   }
 ];
 
