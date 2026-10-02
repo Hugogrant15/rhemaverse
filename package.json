@@ -1,0 +1,17 @@
+{
+  "name": "rhemaverse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time voice-activated scripture display engine for church broadcast",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "dev:server": "npm run dev --workspace=apps/server",
+    "dev:all": "npm run dev --workspaces --parallel",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces"
+  }
+}
