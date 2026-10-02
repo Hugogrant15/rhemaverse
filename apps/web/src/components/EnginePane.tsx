@@ -60,11 +60,22 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
         chapter: parsed.chapter,
         verse: parsed.startVerse,
         translation: tr,
-        confidence: 100,
+        confidence: parsed.isThematic ? 96 : 100,
         text: res.text
       };
       setVerses([foundVerse, ...SAMPLE_VERSES]);
-      handleGoLive(foundVerse);
+      
+      const alertLabel = parsed.isThematic && parsed.themeTitle
+        ? `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr}) · [Story: ${parsed.themeTitle}]`
+        : `${parsed.book} ${parsed.chapter}:${parsed.startVerse}`;
+        
+      updateState({
+        activeVerse: foundVerse,
+        isOnAir: true,
+        isTextCleared: false,
+        isBlackout: false,
+        detectedAlert: { verse: alertLabel, confidence: parsed.isThematic ? 96 : 98 }
+      });
     }
   };
 
