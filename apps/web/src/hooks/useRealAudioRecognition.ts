@@ -122,8 +122,8 @@ export function useRealAudioRecognition({
     }
   }, [onTranscript, onScriptureDetected, onTranslationSwitchRequested]);
 
-  // Start Offline Whisper Engine using currently active MediaStream
-  const startOfflineWhisper = useCallback((stream: MediaStream) => {
+  // Start Offline Whisper Engine using currently active MediaStream and AudioContext
+  const startOfflineWhisper = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {
     activeEngineRef.current = 'offline_ai';
     setActiveEngine('offline_ai');
 
@@ -137,8 +137,12 @@ export function useRealAudioRecognition({
       recognitionRef.current = null;
     }
 
+    const ctx = audioCtx || audioContextRef.current || new (window.AudioContext || (window as any).webkitAudioContext)();
+    audioContextRef.current = ctx;
+
     whisperClient.startRecording(
       stream,
+      ctx,
       (text) => {
         handleSpeechText(text, true);
       },
@@ -149,11 +153,11 @@ export function useRealAudioRecognition({
   }, [handleSpeechText]);
 
   // Start Browser Web Speech Recognition
-  const startCloudRecognition = useCallback((stream: MediaStream) => {
+  const startCloudRecognition = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
       console.warn('Web Speech API not available in this browser. Switching to Offline Whisper AI.');
-      startOfflineWhisper(stream);
+      startOfflineWhisper(stream, audioCtx);
       return;
     }
 
@@ -186,7 +190,7 @@ export function useRealAudioRecognition({
       if (e.error === 'network' || !navigator.onLine) {
         console.info('⚡ Offline network detected: Falling back to local Whisper AI engine.');
         if (mediaStreamRef.current && shouldListenRef.current) {
-          startOfflineWhisper(mediaStreamRef.current);
+          startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
         }
       } else if (e.error !== 'no-speech') {
         setMicError(`Recognition: ${e.error}`);
@@ -213,7 +217,7 @@ export function useRealAudioRecognition({
       recognitionRef.current = recognition;
     } catch (err) {
       console.warn('Failed to start cloud recognition, trying offline engine:', err);
-      startOfflineWhisper(stream);
+      startOfflineWhisper(stream, audioCtx);
     }
   }, [handleSpeechText, startOfflineWhisper]);
 
@@ -258,9 +262,9 @@ export function useRealAudioRecognition({
       // 3. Choose engine based on preference and network connectivity
       const isOffline = !navigator.onLine;
       if (enginePreference === 'offline_ai' || (enginePreference === 'auto' && isOffline)) {
-        startOfflineWhisper(stream);
+        startOfflineWhisper(stream, audioContext);
       } else {
-        startCloudRecognition(stream);
+        startCloudRecognition(stream, audioContext);
       }
 
       setIsListening(true);
@@ -299,14 +303,14 @@ export function useRealAudioRecognition({
       // 4. Restart active recognition engine on new stream
       if (activeEngineRef.current === 'offline_ai') {
         whisperClient.stopRecording();
-        startOfflineWhisper(newStream);
+        startOfflineWhisper(newStream, audioContextRef.current);
       } else {
         if (recognitionRef.current) {
           try {
             recognitionRef.current.stop();
           } catch {}
         }
-        startCloudRecognition(newStream);
+        startCloudRecognition(newStream, audioContextRef.current);
       }
     } catch (err: any) {
       console.error('Failed to hot-swap audio device:', err);
@@ -352,17 +356,17 @@ export function useRealAudioRecognition({
     if (!isListening || !mediaStreamRef.current) return;
 
     if (preference === 'offline_ai') {
-      startOfflineWhisper(mediaStreamRef.current);
+      startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
     } else if (preference === 'cloud') {
       whisperClient.stopRecording();
-      startCloudRecognition(mediaStreamRef.current);
+      startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
     } else {
       // auto
       if (!navigator.onLine) {
-        startOfflineWhisper(mediaStreamRef.current);
+        startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
       } else {
         whisperClient.stopRecording();
-        startCloudRecognition(mediaStreamRef.current);
+        startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
       }
     }
   };

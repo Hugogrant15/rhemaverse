@@ -1,7 +1,7 @@
 /**
  * RhemaVerse Offline Speech Recognition Client
  * Powered by Whisper WASM / ONNX running locally inside a Web Worker.
- * Caches permanently in browser CacheStorage so it works with zero internet.
+ * Loads 100% locally from /models/ and /wasm/ with zero external internet dependencies.
  */
 
 export interface WhisperProgress {
@@ -16,12 +16,11 @@ export class WhisperClient {
   private worker: Worker | null = null;
   private isModelReady = false;
   private isModelLoading = false;
-  private audioContext: AudioContext | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private audioBuffer: Float32Array[] = [];
   private totalSamples = 0;
-  private silenceCounter = 0;
+  private silenceFrames = 0;
   private isProcessing = false;
   private pendingAudioQueue: Float32Array[] = [];
 
@@ -46,6 +45,7 @@ export class WhisperClient {
         if (data.status === 'ready') {
           this.isModelReady = true;
           this.isModelLoading = false;
+          console.info('[WhisperClient] Offline AI Model is ready for on-device transcription.');
           this.onProgressCallback?.({ status: 'ready', message: 'Offline AI Model Ready' });
         } else if (data.status === 'progress') {
           const p = data.progress;
@@ -54,7 +54,7 @@ export class WhisperClient {
             status: 'progress',
             progress: pct,
             file: p?.file,
-            message: pct !== undefined ? `Downloading AI Voice Pack: ${pct}%` : 'Loading model...'
+            message: pct !== undefined ? `Loading Offline Model: ${pct}%` : 'Loading model...'
           });
         } else if (data.status === 'loading') {
           this.isModelLoading = true;
@@ -62,11 +62,13 @@ export class WhisperClient {
         } else if (data.status === 'error') {
           this.isModelLoading = false;
           this.isProcessing = false;
+          console.error('[WhisperClient] Worker error:', data.error);
           this.onProgressCallback?.({ status: 'error', error: data.error });
         } else if (data.status === 'complete') {
           this.isProcessing = false;
           const text = (data.text || '').trim();
           if (text) {
+            console.log('[WhisperClient] Transcript emitted:', text);
             this.onTranscriptCallback?.(text);
           }
           // Process next audio chunk if queued
@@ -75,13 +77,13 @@ export class WhisperClient {
       };
 
       this.worker.onerror = (err) => {
-        console.error('Whisper worker error:', err);
+        console.error('[WhisperClient] Worker script error:', err);
         this.isModelLoading = false;
         this.isProcessing = false;
         this.onProgressCallback?.({ status: 'error', error: 'Worker error: ' + err.message });
       };
     } catch (err: any) {
-      console.warn('Failed to initialize Whisper worker:', err);
+      console.warn('[WhisperClient] Failed to initialize Whisper worker:', err);
     }
   }
 
@@ -97,6 +99,7 @@ export class WhisperClient {
       this.initWorker();
     }
     this.isModelLoading = true;
+    console.log('[WhisperClient] Requesting worker to LOAD local model...');
     this.worker?.postMessage({ type: 'LOAD' });
   }
 
@@ -109,6 +112,7 @@ export class WhisperClient {
 
   public startRecording(
     stream: MediaStream,
+    audioCtx: AudioContext,
     onTranscript: (text: string) => void,
     onProgress?: (progress: WhisperProgress) => void
   ) {
@@ -121,78 +125,89 @@ export class WhisperClient {
     }
 
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      this.audioContext = audioCtx;
+      // Ensure AudioContext is active
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch((e) => console.warn('Could not resume audio context:', e));
+      }
+
       const source = audioCtx.createMediaStreamSource(stream);
       this.sourceNode = source;
 
-      // 4096 buffer size gives ~90ms frames at 44.1/48kHz
+      // 4096 buffer size gives ~85-92ms frames at 44.1/48kHz
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
       this.processorNode = processor;
 
       this.audioBuffer = [];
       this.totalSamples = 0;
-      this.silenceCounter = 0;
+      this.silenceFrames = 0;
       this.isProcessing = false;
       this.pendingAudioQueue = [];
 
+      const sampleRate = audioCtx.sampleRate;
+      // Speech threshold: 0.003 handles quiet microphones and church distance
+      const speechRmsThreshold = 0.003;
+      // Max silence before triggering flush: ~600ms (approx 7 frames of 4096 at 48kHz)
+      const silenceFramesThreshold = Math.max(5, Math.round((sampleRate * 0.6) / 4096));
+      // Min speech duration: 0.5s to filter short breath/clicks
+      const minSpeechSamples = sampleRate * 0.5;
+      // Max speech duration before auto-flush: 3.5s
+      const maxSpeechSamples = sampleRate * 3.5;
+
       processor.onaudioprocess = (e) => {
         const inputData = e.inputBuffer.getChannelData(0);
+
         // Calculate RMS energy
         let sum = 0;
         for (let i = 0; i < inputData.length; i++) {
           sum += inputData[i] * inputData[i];
         }
         const rms = Math.sqrt(sum / inputData.length);
-        const isSpeaking = rms > 0.015; // Noise gate threshold
+        const isSpeaking = rms >= speechRmsThreshold;
 
         if (isSpeaking) {
-          this.silenceCounter = 0;
+          this.silenceFrames = 0;
           this.audioBuffer.push(new Float32Array(inputData));
           this.totalSamples += inputData.length;
         } else if (this.totalSamples > 0) {
-          this.silenceCounter++;
+          this.silenceFrames++;
           this.audioBuffer.push(new Float32Array(inputData));
           this.totalSamples += inputData.length;
 
-          // ~650ms of silence after speech (approx 7-8 frames of 4096 at 48k)
-          const silenceFramesThreshold = Math.round((audioCtx.sampleRate * 0.65) / 4096);
-          // Min speech duration of 0.6s to filter short clicks/pops
-          const minSpeechSamples = audioCtx.sampleRate * 0.6;
-
-          if (this.silenceCounter >= silenceFramesThreshold) {
+          if (this.silenceFrames >= silenceFramesThreshold) {
             if (this.totalSamples >= minSpeechSamples) {
-              this.flushBuffer(audioCtx.sampleRate);
+              this.flushBuffer(sampleRate);
             } else {
-              // Too short, discard
+              // Too short, reset
               this.audioBuffer = [];
               this.totalSamples = 0;
-              this.silenceCounter = 0;
+              this.silenceFrames = 0;
             }
           }
         }
 
-        // Max safety buffer duration: 5 seconds
-        if (this.totalSamples >= audioCtx.sampleRate * 5) {
-          this.flushBuffer(audioCtx.sampleRate);
+        // Safety limit: if pastor talks for 3.5s without pausing, flush and transcribe
+        if (this.totalSamples >= maxSpeechSamples) {
+          this.flushBuffer(sampleRate);
         }
       };
 
       source.connect(processor);
-      // Connect to destination via silent gain to keep script processor alive in modern browsers
+      // Keep script processor active by connecting to destination with silent gain
       const silentGain = audioCtx.createGain();
       silentGain.gain.value = 0;
       processor.connect(silentGain);
       silentGain.connect(audioCtx.destination);
+
+      console.log('[WhisperClient] Audio pipeline attached to active microphone stream.');
     } catch (err) {
-      console.error('Failed to setup Whisper audio pipeline:', err);
+      console.error('[WhisperClient] Failed to setup Whisper audio pipeline:', err);
     }
   }
 
   private flushBuffer(sampleRate: number) {
     if (this.audioBuffer.length === 0) return;
 
-    // Concatenate collected chunks
+    // Concatenate collected frames
     const merged = new Float32Array(this.totalSamples);
     let offset = 0;
     for (const chunk of this.audioBuffer) {
@@ -203,7 +218,7 @@ export class WhisperClient {
     // Reset buffer for next utterance
     this.audioBuffer = [];
     this.totalSamples = 0;
-    this.silenceCounter = 0;
+    this.silenceFrames = 0;
 
     // Downsample to 16,000 Hz for Whisper model
     const resampled = this.downsampleTo16k(merged, sampleRate);
@@ -215,7 +230,10 @@ export class WhisperClient {
 
   private processNextQueue() {
     if (this.isProcessing || this.pendingAudioQueue.length === 0) return;
-    if (!this.isModelReady) return;
+    if (!this.isModelReady) {
+      console.warn('[WhisperClient] Audio buffered, waiting for local model to finish loading...');
+      return;
+    }
 
     const audioToProcess = this.pendingAudioQueue.shift();
     if (!audioToProcess) return;
@@ -260,13 +278,9 @@ export class WhisperClient {
       this.sourceNode.disconnect();
       this.sourceNode = null;
     }
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close().catch(() => {});
-      this.audioContext = null;
-    }
     this.audioBuffer = [];
     this.totalSamples = 0;
-    this.silenceCounter = 0;
+    this.silenceFrames = 0;
     this.pendingAudioQueue = [];
     this.isProcessing = false;
   }
