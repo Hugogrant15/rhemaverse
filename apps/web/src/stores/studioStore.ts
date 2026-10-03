@@ -40,7 +40,7 @@ const defaultState: StudioState = {
   isBlackout: false,
   isAutoLive: false,
   displayMode: 'lower-third',
-  selectedTranslation: 'NIV',
+  selectedTranslation: 'KJV',
   hearingText: '...for God so loved the world...',
   detectedAlert: { verse: 'John 3:16', confidence: 99 },
   latencyMs: 4.15,

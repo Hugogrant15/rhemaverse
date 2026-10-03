@@ -68,7 +68,7 @@ export class WhisperClient {
           this.isProcessing = false;
           const text = (data.text || '').trim();
           if (text) {
-            console.log('[WhisperClient] Transcript emitted:', text);
+            console.log('[WhisperClient] Transcript emitted:', `"${text}"`);
             this.onTranscriptCallback?.(text);
           }
           // Process next audio chunk if queued
@@ -144,13 +144,13 @@ export class WhisperClient {
       this.pendingAudioQueue = [];
 
       const sampleRate = audioCtx.sampleRate;
-      // Speech threshold: 0.003 handles quiet microphones and church distance
+      // Speech threshold: 0.003 handles soft speech and hall distance
       const speechRmsThreshold = 0.003;
       // Max silence before triggering flush: ~600ms (approx 7 frames of 4096 at 48kHz)
       const silenceFramesThreshold = Math.max(5, Math.round((sampleRate * 0.6) / 4096));
-      // Min speech duration: 0.5s to filter short breath/clicks
-      const minSpeechSamples = sampleRate * 0.5;
-      // Max speech duration before auto-flush: 3.5s
+      // Min speech duration: at least 1.0 second of speech for complete phrases (e.g. "John 3:16")
+      const minSpeechSamples = sampleRate * 1.0;
+      // Max utterance duration before auto-flush: 3.5s
       const maxSpeechSamples = sampleRate * 3.5;
 
       processor.onaudioprocess = (e) => {
@@ -173,19 +173,15 @@ export class WhisperClient {
           this.audioBuffer.push(new Float32Array(inputData));
           this.totalSamples += inputData.length;
 
+          // If silence detected after sufficient speech, flush
           if (this.silenceFrames >= silenceFramesThreshold) {
             if (this.totalSamples >= minSpeechSamples) {
               this.flushBuffer(sampleRate);
-            } else {
-              // Too short, reset
-              this.audioBuffer = [];
-              this.totalSamples = 0;
-              this.silenceFrames = 0;
             }
           }
         }
 
-        // Safety limit: if pastor talks for 3.5s without pausing, flush and transcribe
+        // Safety limit: if speech continues for 3.5s without pause, auto-flush
         if (this.totalSamples >= maxSpeechSamples) {
           this.flushBuffer(sampleRate);
         }
@@ -222,6 +218,20 @@ export class WhisperClient {
 
     // Downsample to 16,000 Hz for Whisper model
     const resampled = this.downsampleTo16k(merged, sampleRate);
+
+    // Peak AGC Normalization: scale speech up to standard 0.75 amplitude
+    // Without this, quiet mic feeds produce empty string / nospeech token in Whisper!
+    let maxAmp = 0;
+    for (let i = 0; i < resampled.length; i++) {
+      const abs = Math.abs(resampled[i]);
+      if (abs > maxAmp) maxAmp = abs;
+    }
+    if (maxAmp > 0.001) {
+      const targetGain = Math.min(25.0, 0.75 / maxAmp);
+      for (let i = 0; i < resampled.length; i++) {
+        resampled[i] *= targetGain;
+      }
+    }
 
     // Queue for transcription
     this.pendingAudioQueue.push(resampled);

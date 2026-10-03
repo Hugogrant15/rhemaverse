@@ -47,25 +47,31 @@ self.addEventListener('message', async (event: MessageEvent) => {
   } else if (type === 'TRANSCRIBE') {
     try {
       const transcriber = await PipelineSingleton.getInstance();
-      const audioData = data.audio; // Float32Array (16kHz mono)
+      const audioData = data.audio; // Float32Array (16kHz mono, normalized)
 
-      if (!audioData || audioData.length === 0) {
+      if (!audioData || audioData.length < 1600) {
+        // Less than 0.1s is empty
         self.postMessage({ status: 'complete', text: '' });
         return;
       }
 
       console.log(`[Whisper Worker] Transcribing ${audioData.length} samples (${(audioData.length / 16000).toFixed(1)}s)...`);
+      
+      // Direct transcription: DO NOT pass chunk_length_s or stride_length_s on short speech chunks!
       const output = await transcriber(audioData, {
-        chunk_length_s: 30,
-        stride_length_s: 5,
         language: 'english',
         task: 'transcribe',
         return_timestamps: false
       });
 
-      const text = Array.isArray(output) ? output[0]?.text : output?.text;
-      console.log('[Whisper Worker] Recognized text:', text);
-      self.postMessage({ status: 'complete', text: text || '' });
+      let text = Array.isArray(output) ? output[0]?.text : output?.text;
+      text = (text || '').trim();
+      
+      // Filter out hallucinated music / sound tags like [music], (bell dings), etc.
+      text = text.replace(/\[.*?\]/g, '').replace(/\(.*?\)/g, '').replace(/^[.\s,-]+|[.\s,-]+$/g, '').trim();
+
+      console.log('[Whisper Worker] Recognized text:', `"${text}"`);
+      self.postMessage({ status: 'complete', text });
     } catch (err: any) {
       console.error('[Whisper Worker] Transcribe error:', err);
       self.postMessage({ status: 'error', error: err?.message || String(err) });

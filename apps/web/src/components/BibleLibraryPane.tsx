@@ -16,7 +16,7 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
   const [fastSearchQuery, setFastSearchQuery] = useState('');
   const [selectedBook, setSelectedBook] = useState('John');
   const [selectedChapter, setSelectedChapter] = useState(3);
-  const [activeTranslation, setActiveTranslation] = useState(state.selectedTranslation || 'NIV');
+  const [activeTranslation, setActiveTranslation] = useState(state.selectedTranslation || 'KJV');
   const [chapterVerses, setChapterVerses] = useState<Array<{ verse: number; text: string }>>([]);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
 

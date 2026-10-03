@@ -29,22 +29,22 @@ export interface SlideTemplate {
 
 export const SAMPLE_VERSES: VerseItem[] = [
   {
-    id: 'joshua-24-15-niv',
-    book: 'Joshua',
-    chapter: 24,
-    verse: 15,
-    translation: 'NIV',
-    confidence: 100,
-    text: 'But if serving the LORD seems undesirable to you, then choose for yourselves this day whom you will serve, whether the gods your forefathers served beyond the River, or the gods of the Amorites, in whose land you are living. But as for me and my household, we will serve the LORD.'
-  },
-  {
     id: 'john-3-16-kjv',
     book: 'John',
     chapter: 3,
     verse: 16,
     translation: 'KJV',
-    confidence: 99,
+    confidence: 100,
     text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'
+  },
+  {
+    id: 'joshua-24-15-kjv',
+    book: 'Joshua',
+    chapter: 24,
+    verse: 15,
+    translation: 'KJV',
+    confidence: 100,
+    text: 'And if it seem evil unto you to serve the LORD, choose you this day whom ye will serve; whether the gods which your fathers served that were on the other side of the flood, or the gods of the Amorites, in whose land ye dwell: but as for me and my house, we will serve the LORD.'
   },
   {
     id: 'acts-16-11-niv',
