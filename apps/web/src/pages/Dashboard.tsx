@@ -141,7 +141,18 @@ export const Dashboard: React.FC = () => {
     }
   };
 
-  const { isListening, audioLevel, micError, startListening, stopListening } = useRealAudioRecognition({
+  const {
+    isListening,
+    audioLevel,
+    micError,
+    enginePreference,
+    activeEngine,
+    offlineProgress,
+    startListening,
+    stopListening,
+    switchEngine,
+    preloadOfflineModel
+  } = useRealAudioRecognition({
     onTranscript: handleTranscript,
     onScriptureDetected: handleScriptureDetected,
     onTranslationSwitchRequested: (targetTr) => handleTranslationSwitch(targetTr, 'voice')
@@ -165,6 +176,11 @@ export const Dashboard: React.FC = () => {
         isListening={isListening}
         audioLevel={audioLevel}
         micError={micError}
+        enginePreference={enginePreference}
+        activeEngine={activeEngine}
+        offlineProgress={offlineProgress}
+        onSwitchEngine={switchEngine}
+        onPreloadOfflineModel={preloadOfflineModel}
         onToggleMic={toggleMic}
         onOpenHotkeys={() => setShowHotkeysModal(true)}
         onOpenSettings={() => setShowSettingsModal(true)}

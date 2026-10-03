@@ -2,8 +2,10 @@ import { useNetworkMonitor } from '../services/networkMonitor';
 import { Cloud, ShieldCheck } from 'lucide-react';
 
 import React from 'react';
-import { Mic, Sparkles, Monitor, Radio, Tv, Layers, Play, Square, ChevronDown, Volume2, AlertCircle, Sun, Moon } from 'lucide-react';
+import { Mic, Sparkles, Monitor, Radio, Tv, Layers, Play, Square, ChevronDown, Volume2, AlertCircle, Sun, Moon, Cpu, Zap, DownloadCloud, CheckCircle2 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
+import { SpeechEnginePreference, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
+import { WhisperProgress } from '../services/whisperClient';
 
 interface HeaderProps {
   state: StudioState;
@@ -12,6 +14,11 @@ interface HeaderProps {
   audioLevel: number;
   micError: string | null;
   onToggleMic: () => void;
+  enginePreference?: SpeechEnginePreference;
+  activeEngine?: ActiveSpeechEngine;
+  offlineProgress?: WhisperProgress | null;
+  onSwitchEngine?: (engine: SpeechEnginePreference) => void;
+  onPreloadOfflineModel?: () => void;
   onOpenHotkeys?: () => void;
   onOpenSettings?: () => void;
   onOpenNetworkCast?: () => void;
@@ -33,6 +40,11 @@ export const Header: React.FC<HeaderProps> = ({
   audioLevel,
   micError,
   onToggleMic,
+  enginePreference = 'auto',
+  activeEngine = 'cloud',
+  offlineProgress,
+  onSwitchEngine,
+  onPreloadOfflineModel,
   onOpenHotkeys,
   onOpenSettings,
   onOpenNetworkCast,
@@ -40,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [openMenu, setOpenMenu] = React.useState<string | null>(null);
   const [showServiceMenu, setShowServiceMenu] = React.useState(false);
+  const [openEngineMenu, setOpenEngineMenu] = React.useState(false);
 
   const openDisplayWindow = (path: string) => {
     window.open(path, '_blank', 'width=1280,height=720');
@@ -314,9 +327,19 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Center Floating Glassmorphic Hearing Pill (Primary Voice Engine) */}
       {isListening && (
-        <div className="absolute left-64 top-2.5 flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/95 border border-amber-500/50 backdrop-blur-md shadow-2xl shadow-black/50 transition-all z-20">
-          <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/60 flex items-center justify-center text-amber-400 relative">
-            <Mic className="w-3.5 h-3.5 animate-pulse" />
+        <div className={`absolute left-64 top-2.5 flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-900/95 border backdrop-blur-md shadow-2xl shadow-black/50 transition-all z-20 ${
+          activeEngine === 'offline_ai' ? 'border-purple-500/60 ring-1 ring-purple-500/30' : 'border-amber-500/50'
+        }`}>
+          <div className={`w-6 h-6 rounded-full flex items-center justify-center relative ${
+            activeEngine === 'offline_ai'
+              ? 'bg-purple-500/20 border border-purple-500/60 text-purple-400'
+              : 'bg-amber-500/20 border border-amber-500/60 text-amber-400'
+          }`}>
+            {activeEngine === 'offline_ai' ? (
+              <Cpu className="w-3.5 h-3.5 animate-pulse text-purple-400" />
+            ) : (
+              <Mic className="w-3.5 h-3.5 animate-pulse text-amber-400" />
+            )}
           </div>
 
           {/* Animated 5-Bar Live Audio Waveform */}
@@ -326,7 +349,9 @@ export const Header: React.FC<HeaderProps> = ({
               return (
                 <span
                   key={i}
-                  className="w-1 bg-amber-400 rounded-full transition-all duration-75"
+                  className={`w-1 rounded-full transition-all duration-75 ${
+                    activeEngine === 'offline_ai' ? 'bg-purple-400' : 'bg-amber-400'
+                  }`}
                   style={{ height: `${height}px` }}
                 />
               );
@@ -334,8 +359,19 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="flex flex-col">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <span>AI Voice Core (Primary)</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+              {activeEngine === 'offline_ai' ? (
+                <span className="text-purple-400 flex items-center gap-1">
+                  <span>🟣 100% Offline Whisper AI</span>
+                  {offlineProgress?.status === 'progress' && (
+                    <span className="text-purple-300">({offlineProgress.progress}%)</span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-amber-400 flex items-center gap-1">
+                  <span>🟢 Cloud Speech (Auto Failover)</span>
+                </span>
+              )}
               {audioLevel > 10 && <span className="text-[8px] text-emerald-400 font-bold">● AUDIO LIVE</span>}
             </span>
             <span className="text-xs text-slate-100 font-medium italic max-w-xs truncate">
@@ -355,6 +391,118 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Controls: Theme Toggle, AI Status, Output Switchers & Start Button */}
       <div className="flex items-center gap-2.5">
+        {/* Speech Engine Selector & Offline AI Cache Menu */}
+        <div className="relative">
+          <button
+            onClick={() => setOpenEngineMenu(!openEngineMenu)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition shadow-sm ${
+              activeEngine === 'offline_ai'
+                ? 'bg-purple-500/15 border-purple-500/40 text-purple-600 dark:text-purple-300 hover:bg-purple-500/25'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700/60'
+            }`}
+            title="Speech Recognition Engine & Offline AI Cache"
+          >
+            {activeEngine === 'offline_ai' ? (
+              <>
+                <Cpu className="w-3.5 h-3.5 text-purple-500" />
+                <span className="hidden xl:inline text-[11px]">Offline AI</span>
+              </>
+            ) : (
+              <>
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden xl:inline text-[11px]">Auto AI</span>
+              </>
+            )}
+            <ChevronDown className="w-3 h-3 opacity-60" />
+          </button>
+
+          {openEngineMenu && (
+            <div className="absolute right-0 mt-1.5 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl py-2 z-50 text-xs">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Voice Recognition Engine
+              </div>
+              
+              <button
+                onClick={() => {
+                  onSwitchEngine?.('auto');
+                  setOpenEngineMenu(false);
+                }}
+                className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                  enginePreference === 'auto' ? 'text-amber-500 font-bold bg-amber-500/10' : 'text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div>
+                  <div className="font-semibold">⚡ Auto Failover (Recommended)</div>
+                  <div className="text-[10px] text-slate-400">Cloud when online, Offline Whisper when Wi-Fi drops</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  onSwitchEngine?.('offline_ai');
+                  setOpenEngineMenu(false);
+                }}
+                className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                  enginePreference === 'offline_ai' ? 'text-purple-500 font-bold bg-purple-500/10' : 'text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div>
+                  <div className="font-semibold">🟣 100% Offline AI (Whisper)</div>
+                  <div className="text-[10px] text-slate-400">Runs 100% on laptop CPU without any internet</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  onSwitchEngine?.('cloud');
+                  setOpenEngineMenu(false);
+                }}
+                className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                  enginePreference === 'cloud' ? 'text-emerald-500 font-bold bg-emerald-500/10' : 'text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div>
+                  <div className="font-semibold">🟢 Cloud Speech Only</div>
+                  <div className="text-[10px] text-slate-400">Browser Web Speech API</div>
+                </div>
+              </button>
+
+              <div className="h-[1px] bg-slate-200 dark:bg-slate-800 my-1.5" />
+
+              <div className="px-3 py-1">
+                <button
+                  onClick={() => {
+                    localStorage.setItem('rv_whisper_preloaded', 'true');
+                    onPreloadOfflineModel?.();
+                  }}
+                  disabled={offlineProgress?.status === 'ready' || offlineProgress?.status === 'progress'}
+                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:bg-slate-700 text-white font-semibold text-[11px] transition shadow"
+                >
+                  {offlineProgress?.status === 'ready' ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Offline AI Model Ready</span>
+                    </>
+                  ) : offlineProgress?.status === 'progress' ? (
+                    <>
+                      <DownloadCloud className="w-3.5 h-3.5 animate-bounce" />
+                      <span>Downloading: {offlineProgress.progress || 0}%</span>
+                    </>
+                  ) : (
+                    <>
+                      <DownloadCloud className="w-3.5 h-3.5" />
+                      <span>Pre-Cache Offline AI Model (~39MB)</span>
+                    </>
+                  )}
+                </button>
+                <p className="text-[9px] text-slate-400 mt-1 leading-tight text-center">
+                  Caches in browser storage permanently so your mic works with zero internet.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Dynamic Network Status: Cloud Enhanced vs Local Offline Safe */}
         {(() => {
           const network = useNetworkMonitor();
