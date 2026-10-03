@@ -29,6 +29,12 @@ export function useRealAudioRecognition({
   const [audioLevel, setAudioLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   
+  // Hardware Audio Devices (Mixer / Virtual Cable / Laptop Mic)
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => {
+    return localStorage.getItem('rv_selected_audio_device') || '';
+  });
+
   // Speech engine state
   const [enginePreference, setEnginePreference] = useState<SpeechEnginePreference>('auto');
   const [activeEngine, setActiveEngine] = useState<ActiveSpeechEngine>('cloud');
@@ -42,6 +48,34 @@ export function useRealAudioRecognition({
   const shouldListenRef = useRef<boolean>(false);
   const armedContextRef = useRef<ArmedContext | null>(null);
   const activeEngineRef = useRef<ActiveSpeechEngine>('cloud');
+
+  // Query and enumerate audio hardware devices (Windows mics, USB mixers, OBS cables)
+  const refreshAudioDevices = useCallback(async () => {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter((d) => d.kind === 'audioinput');
+      setAudioDevices(inputs);
+
+      // Default to first real device if current selection is not found
+      if (inputs.length > 0 && !inputs.some((d) => d.deviceId === selectedDeviceId)) {
+        const defaultDev = inputs[0].deviceId;
+        setSelectedDeviceId(defaultDev);
+      }
+    } catch (err) {
+      console.warn('Could not enumerate audio devices:', err);
+    }
+  }, [selectedDeviceId]);
+
+  useEffect(() => {
+    refreshAudioDevices();
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', refreshAudioDevices);
+      return () => {
+        navigator.mediaDevices.removeEventListener('devicechange', refreshAudioDevices);
+      };
+    }
+  }, [refreshAudioDevices]);
 
   // Monitor real mic volume level
   const updateVolume = useCallback(() => {
@@ -149,8 +183,6 @@ export function useRealAudioRecognition({
 
     recognition.onerror = (e: any) => {
       console.warn('Speech recognition warning/error:', e.error);
-      // If network error (offline, airplane mode, or Google servers unreachable),
-      // seamlessly failover to local in-browser Whisper engine!
       if (e.error === 'network' || !navigator.onLine) {
         console.info('⚡ Offline network detected: Falling back to local Whisper AI engine.');
         if (mediaStreamRef.current && shouldListenRef.current) {
@@ -185,21 +217,31 @@ export function useRealAudioRecognition({
     }
   }, [handleSpeechText, startOfflineWhisper]);
 
+  const getMediaStreamForDevice = async (deviceId?: string): Promise<MediaStream> => {
+    const audioConstraints: MediaTrackConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1, // Mono channel to filter stereo bleed
+      sampleRate: 48000
+    };
+
+    if (deviceId) {
+      audioConstraints.deviceId = { exact: deviceId };
+    }
+
+    return await navigator.mediaDevices.getUserMedia({
+      audio: audioConstraints
+    });
+  };
+
   const startListening = async () => {
     try {
       setMicError(null);
       shouldListenRef.current = true;
 
       // 1. Request real microphone stream with strict noise cancellation & speech focus
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1, // Mono channel to filter out ambient stereo noise in church
-          sampleRate: 48000
-        }
-      });
+      const stream = await getMediaStreamForDevice(selectedDeviceId);
       mediaStreamRef.current = stream;
 
       // 2. Set up Web Audio Analyser for live visualizer
@@ -222,11 +264,53 @@ export function useRealAudioRecognition({
       }
 
       setIsListening(true);
+      refreshAudioDevices();
     } catch (err: any) {
       console.error('Microphone error:', err);
       setMicError(err.message || 'Microphone access denied');
       setIsListening(false);
       shouldListenRef.current = false;
+    }
+  };
+
+  // Switch hardware microphone device on the fly without stopping broadcast!
+  const switchAudioDevice = async (newDeviceId: string) => {
+    setSelectedDeviceId(newDeviceId);
+    localStorage.setItem('rv_selected_audio_device', newDeviceId);
+
+    if (!isListening) return;
+
+    try {
+      // 1. Fetch new audio stream from selected hardware
+      const newStream = await getMediaStreamForDevice(newDeviceId);
+
+      // 2. Stop old tracks
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+      mediaStreamRef.current = newStream;
+
+      // 3. Re-link analyser
+      if (audioContextRef.current && analyserRef.current) {
+        const newSource = audioContextRef.current.createMediaStreamSource(newStream);
+        newSource.connect(analyserRef.current);
+      }
+
+      // 4. Restart active recognition engine on new stream
+      if (activeEngineRef.current === 'offline_ai') {
+        whisperClient.stopRecording();
+        startOfflineWhisper(newStream);
+      } else {
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.stop();
+          } catch {}
+        }
+        startCloudRecognition(newStream);
+      }
+    } catch (err: any) {
+      console.error('Failed to hot-swap audio device:', err);
+      setMicError(`Device switch failed: ${err.message}`);
     }
   };
 
@@ -283,7 +367,7 @@ export function useRealAudioRecognition({
     }
   };
 
-  // Preload whisper model in background when page loads if user visited before
+  // Preload whisper model in background when page loads if user pre-cached it
   useEffect(() => {
     const cached = localStorage.getItem('rv_whisper_preloaded');
     if (cached === 'true') {
@@ -301,6 +385,9 @@ export function useRealAudioRecognition({
     isListening,
     audioLevel,
     micError,
+    audioDevices,
+    selectedDeviceId,
+    switchAudioDevice,
     enginePreference,
     activeEngine,
     offlineProgress,

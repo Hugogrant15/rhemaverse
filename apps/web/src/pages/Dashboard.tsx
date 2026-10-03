@@ -145,6 +145,9 @@ export const Dashboard: React.FC = () => {
     isListening,
     audioLevel,
     micError,
+    audioDevices,
+    selectedDeviceId,
+    switchAudioDevice,
     enginePreference,
     activeEngine,
     offlineProgress,
@@ -176,6 +179,9 @@ export const Dashboard: React.FC = () => {
         isListening={isListening}
         audioLevel={audioLevel}
         micError={micError}
+        audioDevices={audioDevices}
+        selectedDeviceId={selectedDeviceId}
+        onSwitchAudioDevice={switchAudioDevice}
         enginePreference={enginePreference}
         activeEngine={activeEngine}
         offlineProgress={offlineProgress}
