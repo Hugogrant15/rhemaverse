@@ -9,7 +9,11 @@ env.localModelPath = '/models/';
 // Set wasm paths to load from local public/wasm/ directory
 if (env.backends?.onnx?.wasm) {
   env.backends.onnx.wasm.wasmPaths = '/wasm/';
-  env.backends.onnx.wasm.numThreads = 1;
+  // Use multi-threaded SIMD when SharedArrayBuffer is available
+  const threads = typeof self !== 'undefined' && 'SharedArrayBuffer' in self
+    ? Math.min(4, Math.max(2, (self.navigator?.hardwareConcurrency || 4) - 1))
+    : 1;
+  env.backends.onnx.wasm.numThreads = threads;
 }
 
 class PipelineSingleton {
@@ -57,9 +61,11 @@ self.addEventListener('message', async (event: MessageEvent) => {
 
       console.log(`[Whisper Worker] Transcribing ${audioData.length} samples (${(audioData.length / 16000).toFixed(1)}s)...`);
       
-      // Native English transcription with return_timestamps: false
+      // Native English transcription with return_timestamps: false and fast token limit
       const output = await transcriber(audioData, {
-        return_timestamps: false
+        return_timestamps: false,
+        max_new_tokens: 28,
+        chunk_length_s: 0
       });
 
       let text = Array.isArray(output) ? output[0]?.text : output?.text;

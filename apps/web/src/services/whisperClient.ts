@@ -137,8 +137,8 @@ export class WhisperClient {
       const source = audioCtx.createMediaStreamSource(stream);
       this.sourceNode = source;
 
-      // 4096 buffer size gives ~85-92ms frames at 44.1/48kHz
-      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      // 2048 buffer size gives ~42ms frames for rapid sub-50ms reaction
+      const processor = audioCtx.createScriptProcessor(2048, 1, 1);
       this.processorNode = processor;
 
       this.preRollBuffer = [];
@@ -152,12 +152,12 @@ export class WhisperClient {
       this.pendingAudioQueue = [];
 
       const sampleRate = audioCtx.sampleRate;
-      // Max silence before triggering flush: ~750ms
-      const silenceFramesThreshold = Math.max(6, Math.round((sampleRate * 0.75) / 4096));
-      // Min speech duration: at least 1.1s for complete scripture references (e.g. "John 3:16")
-      const minSpeechSamples = sampleRate * 1.1;
-      // Max utterance duration before auto-flush: 6.5s
-      const maxSpeechSamples = sampleRate * 6.5;
+      // Fast pause detection: trigger transcription after ~320ms of silence post-speech
+      const silenceFramesThreshold = Math.max(4, Math.round((sampleRate * 0.32) / 2048));
+      // Min speech duration: at least 0.8s for fast scripture utterances
+      const minSpeechSamples = sampleRate * 0.8;
+      // Max utterance duration before auto-flush: 5.5s
+      const maxSpeechSamples = sampleRate * 5.5;
 
       processor.onaudioprocess = (e) => {
         const inputData = e.inputBuffer.getChannelData(0);
@@ -188,9 +188,9 @@ export class WhisperClient {
             }
           } else {
             this.consecutiveSpeechFrames = 0;
-            // Maintain 3 frames (~260ms) of pre-roll ring buffer
+            // Maintain 5 frames (~210ms) of pre-roll ring buffer
             this.preRollBuffer.push(new Float32Array(inputData));
-            if (this.preRollBuffer.length > 3) {
+            if (this.preRollBuffer.length > 5) {
               this.preRollBuffer.shift();
             }
           }
