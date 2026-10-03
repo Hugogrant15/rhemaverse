@@ -6,6 +6,7 @@ const SYNC_CHANNEL = 'rhemaverse_sync';
 
 export interface StudioState {
   activeVerse: VerseItem;
+  stagedVerse?: VerseItem | null;
   activeTemplate: SlideTemplate;
   isOnAir: boolean;
   isTextCleared: boolean;
@@ -34,6 +35,7 @@ export interface StudioState {
 
 const defaultState: StudioState = {
   activeVerse: SAMPLE_VERSES[0],
+  stagedVerse: null,
   activeTemplate: SAMPLE_TEMPLATES[0], // Starry Night Sky
   isOnAir: true,
   isTextCleared: false,

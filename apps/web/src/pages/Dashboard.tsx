@@ -129,15 +129,30 @@ export const Dashboard: React.FC = () => {
       text: result.text
     };
 
-    updateState({ activeVerse: verifiedVerse });
-    if (detected.isThematic) {
-      showToast(`✦ THEME DETECTED: "${detected.themeTitle}" ➔ ${verseKey} (${activeTranslation})`);
-    } else {
-      showToast(`⚡ DETECTED: ${verseKey} (${activeTranslation}) [Source: ${result.source}]`);
-    }
-
     if (state.isAutoLive) {
-      updateState({ isOnAir: true, isTextCleared: false, isBlackout: false });
+      // Hands-free Mode: Pushes directly to live projection
+      updateState({
+        activeVerse: verifiedVerse,
+        stagedVerse: null,
+        isOnAir: true,
+        isTextCleared: false,
+        isBlackout: false
+      });
+      if (detected.isThematic) {
+        showToast(`✦ THEME AUTO-LIVE: "${detected.themeTitle}" ➔ ${verseKey} (${activeTranslation})`);
+      } else {
+        showToast(`⚡ AUTO-LIVE: ${verseKey} (${activeTranslation}) [Source: ${result.source}]`);
+      }
+    } else {
+      // Supervised Mode (DEFAULT): Safe staging in Preview Deck. Live screen DOES NOT CHANGE until operator accepts!
+      updateState({
+        stagedVerse: verifiedVerse
+      });
+      if (detected.isThematic) {
+        showToast(`✦ THEME STAGED: "${detected.themeTitle}" ➔ ${verseKey} · Click Accept to Project`);
+      } else {
+        showToast(`🛡 DETECTED: ${verseKey} (${activeTranslation}) · [PRESS SPACE OR CLICK ACCEPT TO PROJECT]`);
+      }
     }
   };
 
@@ -261,6 +276,59 @@ export const Dashboard: React.FC = () => {
         <div className="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-bold text-xs shadow-2xl animate-fade-in">
           <Zap className="w-3.5 h-3.5 fill-current" />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Supervised Operator Approval Dock: Safeguards projection so scriptures never show unsupervised */}
+      {state.stagedVerse && !state.isAutoLive && (
+        <div className="fixed bottom-14 left-1/2 transform -translate-x-1/2 z-50 animate-fade-in">
+          <div className="flex items-center gap-3 bg-slate-900/95 dark:bg-black/95 text-white border-2 border-amber-500 rounded-2xl px-5 py-3 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0"></span>
+              <span className="text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/40 shrink-0">
+                PENDING APPROVAL
+              </span>
+            </div>
+
+            <div className="max-w-md">
+              <div className="text-xs font-bold text-amber-400">
+                {state.stagedVerse.book} {state.stagedVerse.chapter}:{state.stagedVerse.verse} ({state.stagedVerse.translation})
+              </div>
+              <div className="text-[11px] text-slate-300 line-clamp-1 italic">
+                "{state.stagedVerse.text}"
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 border-l border-slate-700 pl-3 shrink-0">
+              <button
+                onClick={() => {
+                  const staged = state.stagedVerse!;
+                  updateState({
+                    activeVerse: staged,
+                    stagedVerse: null,
+                    isOnAir: true,
+                    isTextCleared: false,
+                    isBlackout: false
+                  });
+                  showToast(`⚡ PROJECTED: ${staged.book} ${staged.chapter}:${staged.verse}`);
+                }}
+                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition active:scale-95 cursor-pointer"
+              >
+                <span>⚡ ACCEPT & PROJECT (Space)</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  updateState({ stagedVerse: null });
+                  showToast('✕ Staged scripture dismissed');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                title="Dismiss without projecting"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

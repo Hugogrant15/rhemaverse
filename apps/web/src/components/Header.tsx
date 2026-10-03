@@ -15,7 +15,8 @@ import {
   DownloadCloud,
   CheckCircle2,
   Sliders,
-  Check
+  Check,
+  ShieldCheck
 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
@@ -281,6 +282,33 @@ export const Header: React.FC<HeaderProps> = ({
       {/* RIGHT ZONE: Pro Controls, Output Cluster, Theme & Anchor Mic */}
       <div className="flex items-center gap-1.5 shrink-0">
         
+        {/* Projection Mode Switcher: Supervised (Safe Manual Approval) vs Auto-Live (Unsupervised Direct) */}
+        <button
+          onClick={() => updateState((prev) => ({ ...prev, isAutoLive: !prev.isAutoLive }))}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border transition shadow-sm cursor-pointer ${
+            state.isAutoLive
+              ? 'bg-amber-500 text-slate-950 border-amber-600 hover:bg-amber-400'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+          }`}
+          title={
+            state.isAutoLive
+              ? 'Auto-Live ON: Verses project directly to screens automatically without operator approval'
+              : 'Supervised ON: AI stages verses for operator approval before projecting (Nothing shows unsupervised)'
+          }
+        >
+          {state.isAutoLive ? (
+            <>
+              <Zap className="w-3 h-3 fill-current" />
+              <span>Auto-Live</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span>Supervised</span>
+            </>
+          )}
+        </button>
+
         {/* 1. Unified Speech Engine & Cloud Status Pill */}
         <div className="relative">
           <button

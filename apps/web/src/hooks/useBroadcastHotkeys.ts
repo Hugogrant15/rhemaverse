@@ -28,11 +28,23 @@ export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchT
         return;
       }
 
-      // [Spacebar] -> Push to Live / Go Live
+      // [Spacebar] -> Push to Live / Approve Staged Verse
       if (e.code === 'Space') {
         e.preventDefault();
-        updateState({ isOnAir: true, isTextCleared: false, isBlackout: false });
-        onShowToast?.('⚡ PUSHED TO LIVE (Spacebar)');
+        if (state.stagedVerse) {
+          const staged = state.stagedVerse;
+          updateState({
+            activeVerse: staged,
+            stagedVerse: null,
+            isOnAir: true,
+            isTextCleared: false,
+            isBlackout: false
+          });
+          onShowToast?.(`⚡ APPROVED & PROJECTED: ${staged.book} ${staged.chapter}:${staged.verse} (${staged.translation})`);
+        } else {
+          updateState({ isOnAir: true, isTextCleared: false, isBlackout: false });
+          onShowToast?.('⚡ PUSHED TO LIVE (Spacebar)');
+        }
         return;
       }
 
