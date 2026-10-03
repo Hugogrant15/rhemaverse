@@ -122,11 +122,14 @@ export function useStudioState() {
       }
     };
 
-    // Connect to WebSocket server for cross-device Wi-Fi/LAN syncing
+    // Connect to WebSocket server for cross-device Wi-Fi/LAN syncing (quietly ignore if server not started)
     let ws: WebSocket | null = null;
     try {
       const wsHost = window.location.hostname || 'localhost';
       ws = new WebSocket(`ws://${wsHost}:8080`);
+      ws.onerror = () => {
+        // Silently swallow error when server is not running
+      };
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
@@ -181,18 +184,10 @@ export function useStudioState() {
       try {
         localStorage.setItem('rhemaverse_state', JSON.stringify(next));
 
-        // 1. Same-device instant 0ms broadcast
+        // 1. Same-device instant 0ms broadcast via BroadcastChannel
         const channel = new BroadcastChannel(SYNC_CHANNEL);
         channel.postMessage({ type: 'UPDATE_STATE', payload: next });
         channel.close();
-
-        // 2. Cross-device Network WebSocket broadcast
-        const wsHost = window.location.hostname || 'localhost';
-        const ws = new WebSocket(`ws://${wsHost}:8080`);
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ type: 'BROADCAST_STATE', payload: next }));
-          setTimeout(() => ws.close(), 100);
-        };
       } catch (err) {
         console.error('Sync error:', err);
       }

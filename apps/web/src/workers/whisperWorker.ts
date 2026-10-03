@@ -57,21 +57,29 @@ self.addEventListener('message', async (event: MessageEvent) => {
 
       console.log(`[Whisper Worker] Transcribing ${audioData.length} samples (${(audioData.length / 16000).toFixed(1)}s)...`);
       
-      // Direct transcription: DO NOT pass chunk_length_s or stride_length_s on short speech chunks!
+      // Native English transcription with return_timestamps: false
       const output = await transcriber(audioData, {
-        language: 'english',
-        task: 'transcribe',
         return_timestamps: false
       });
 
       let text = Array.isArray(output) ? output[0]?.text : output?.text;
       text = (text || '').trim();
       
-      // Filter out hallucinated music / sound tags like [music], (bell dings), etc.
-      text = text.replace(/\[.*?\]/g, '').replace(/\(.*?\)/g, '').replace(/^[.\s,-]+|[.\s,-]+$/g, '').trim();
+      // Filter out hallucinated music, blank audio, and sound tags like [music], (bell dings), *clap*, etc.
+      text = text
+        .replace(/\[.*?\]/g, '')
+        .replace(/\(.*?\)/g, '')
+        .replace(/\*.*?\*/g, '')
+        .replace(/^[.\s,-]+|[.\s,-]+$/g, '')
+        .trim();
 
-      console.log('[Whisper Worker] Recognized text:', `"${text}"`);
-      self.postMessage({ status: 'complete', text });
+      if (text) {
+        console.log('[Whisper Worker] Recognized text:', `"${text}"`);
+        self.postMessage({ status: 'complete', text });
+      } else {
+        console.log('[Whisper Worker] No speech detected in chunk.');
+        self.postMessage({ status: 'complete', text: '' });
+      }
     } catch (err: any) {
       console.error('[Whisper Worker] Transcribe error:', err);
       self.postMessage({ status: 'error', error: err?.message || String(err) });

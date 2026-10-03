@@ -18,9 +18,13 @@ export class WhisperClient {
   private isModelLoading = false;
   private processorNode: ScriptProcessorNode | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
-  private audioBuffer: Float32Array[] = [];
-  private totalSamples = 0;
+  private preRollBuffer: Float32Array[] = [];
+  private speechBuffer: Float32Array[] = [];
+  private totalSpeechSamples = 0;
+  private isSpeaking = false;
   private silenceFrames = 0;
+  private consecutiveSpeechFrames = 0;
+  private ambientNoiseFloor = 0.005;
   private isProcessing = false;
   private pendingAudioQueue: Float32Array[] = [];
 
@@ -137,53 +141,79 @@ export class WhisperClient {
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
       this.processorNode = processor;
 
-      this.audioBuffer = [];
-      this.totalSamples = 0;
+      this.preRollBuffer = [];
+      this.speechBuffer = [];
+      this.totalSpeechSamples = 0;
+      this.isSpeaking = false;
       this.silenceFrames = 0;
+      this.consecutiveSpeechFrames = 0;
+      this.ambientNoiseFloor = 0.005;
       this.isProcessing = false;
       this.pendingAudioQueue = [];
 
       const sampleRate = audioCtx.sampleRate;
-      // Speech threshold: 0.003 handles soft speech and hall distance
-      const speechRmsThreshold = 0.003;
-      // Max silence before triggering flush: ~600ms (approx 7 frames of 4096 at 48kHz)
-      const silenceFramesThreshold = Math.max(5, Math.round((sampleRate * 0.6) / 4096));
-      // Min speech duration: at least 1.0 second of speech for complete phrases (e.g. "John 3:16")
-      const minSpeechSamples = sampleRate * 1.0;
-      // Max utterance duration before auto-flush: 3.5s
-      const maxSpeechSamples = sampleRate * 3.5;
+      // Max silence before triggering flush: ~750ms
+      const silenceFramesThreshold = Math.max(6, Math.round((sampleRate * 0.75) / 4096));
+      // Min speech duration: at least 1.1s for complete scripture references (e.g. "John 3:16")
+      const minSpeechSamples = sampleRate * 1.1;
+      // Max utterance duration before auto-flush: 6.5s
+      const maxSpeechSamples = sampleRate * 6.5;
 
       processor.onaudioprocess = (e) => {
         const inputData = e.inputBuffer.getChannelData(0);
 
-        // Calculate RMS energy
+        // Calculate RMS energy of current audio frame
         let sum = 0;
         for (let i = 0; i < inputData.length; i++) {
           sum += inputData[i] * inputData[i];
         }
         const rms = Math.sqrt(sum / inputData.length);
-        const isSpeaking = rms >= speechRmsThreshold;
 
-        if (isSpeaking) {
-          this.silenceFrames = 0;
-          this.audioBuffer.push(new Float32Array(inputData));
-          this.totalSamples += inputData.length;
-        } else if (this.totalSamples > 0) {
-          this.silenceFrames++;
-          this.audioBuffer.push(new Float32Array(inputData));
-          this.totalSamples += inputData.length;
+        if (!this.isSpeaking) {
+          // Adaptively track ambient background noise floor
+          this.ambientNoiseFloor = this.ambientNoiseFloor * 0.95 + rms * 0.05;
+          // Dynamic threshold: at least 0.012, or 2.8x ambient noise
+          const speechThreshold = Math.max(0.012, this.ambientNoiseFloor * 2.8);
 
-          // If silence detected after sufficient speech, flush
-          if (this.silenceFrames >= silenceFramesThreshold) {
-            if (this.totalSamples >= minSpeechSamples) {
-              this.flushBuffer(sampleRate);
+          if (rms >= speechThreshold) {
+            this.consecutiveSpeechFrames++;
+            // Require 2 consecutive frames (~180ms) above threshold to rule out room clicks / keyboard taps
+            if (this.consecutiveSpeechFrames >= 2) {
+              this.isSpeaking = true;
+              this.silenceFrames = 0;
+              // Prepend pre-roll buffer so the first syllable (e.g. "J" in "John") is never clipped!
+              this.speechBuffer = [...this.preRollBuffer, new Float32Array(inputData)];
+              this.totalSpeechSamples = this.speechBuffer.reduce((acc, b) => acc + b.length, 0);
+              this.preRollBuffer = [];
+            }
+          } else {
+            this.consecutiveSpeechFrames = 0;
+            // Maintain 3 frames (~260ms) of pre-roll ring buffer
+            this.preRollBuffer.push(new Float32Array(inputData));
+            if (this.preRollBuffer.length > 3) {
+              this.preRollBuffer.shift();
             }
           }
-        }
+        } else {
+          // Currently accumulating speech
+          this.speechBuffer.push(new Float32Array(inputData));
+          this.totalSpeechSamples += inputData.length;
 
-        // Safety limit: if speech continues for 3.5s without pause, auto-flush
-        if (this.totalSamples >= maxSpeechSamples) {
-          this.flushBuffer(sampleRate);
+          const speechThreshold = Math.max(0.012, this.ambientNoiseFloor * 2.8);
+          if (rms < speechThreshold * 0.7) {
+            this.silenceFrames++;
+            // Flush once natural pause occurs after sufficient speech
+            if (this.silenceFrames >= silenceFramesThreshold && this.totalSpeechSamples >= minSpeechSamples) {
+              this.flushSpeechBuffer(sampleRate);
+            }
+          } else {
+            this.silenceFrames = 0;
+          }
+
+          // Safety limit: flush if speech reaches max utterance length
+          if (this.totalSpeechSamples >= maxSpeechSamples) {
+            this.flushSpeechBuffer(sampleRate);
+          }
         }
       };
 
@@ -194,44 +224,52 @@ export class WhisperClient {
       processor.connect(silentGain);
       silentGain.connect(audioCtx.destination);
 
-      console.log('[WhisperClient] Audio pipeline attached to active microphone stream.');
+      console.log('[WhisperClient] Adaptive audio pipeline attached to active microphone stream.');
     } catch (err) {
       console.error('[WhisperClient] Failed to setup Whisper audio pipeline:', err);
     }
   }
 
-  private flushBuffer(sampleRate: number) {
-    if (this.audioBuffer.length === 0) return;
+  private flushSpeechBuffer(sampleRate: number) {
+    if (this.speechBuffer.length === 0) return;
 
     // Concatenate collected frames
-    const merged = new Float32Array(this.totalSamples);
+    const merged = new Float32Array(this.totalSpeechSamples);
     let offset = 0;
-    for (const chunk of this.audioBuffer) {
+    for (const chunk of this.speechBuffer) {
       merged.set(chunk, offset);
       offset += chunk.length;
     }
 
-    // Reset buffer for next utterance
-    this.audioBuffer = [];
-    this.totalSamples = 0;
+    // Reset buffer and state for next utterance
+    this.speechBuffer = [];
+    this.totalSpeechSamples = 0;
+    this.isSpeaking = false;
     this.silenceFrames = 0;
+    this.consecutiveSpeechFrames = 0;
 
-    // Downsample to 16,000 Hz for Whisper model
-    const resampled = this.downsampleTo16k(merged, sampleRate);
+    // High quality linear interpolation resample to 16,000 Hz for Whisper model
+    const resampled = this.resampleTo16k(merged, sampleRate);
 
-    // Peak AGC Normalization: scale speech up to standard 0.75 amplitude
-    // Without this, quiet mic feeds produce empty string / nospeech token in Whisper!
+    // Peak amplitude check: ignore ambient noise bursts
     let maxAmp = 0;
     for (let i = 0; i < resampled.length; i++) {
       const abs = Math.abs(resampled[i]);
       if (abs > maxAmp) maxAmp = abs;
     }
-    if (maxAmp > 0.001) {
-      const targetGain = Math.min(25.0, 0.75 / maxAmp);
-      for (let i = 0; i < resampled.length; i++) {
-        resampled[i] *= targetGain;
-      }
+
+    if (maxAmp < 0.02) {
+      // Audio level too low for real human speech (just room hiss/noise)
+      return;
     }
+
+    // Gentle AGC: scale towards 0.65 amplitude (max gain capped at 4.0x)
+    const targetGain = Math.min(4.0, 0.65 / maxAmp);
+    for (let i = 0; i < resampled.length; i++) {
+      resampled[i] = Math.max(-1.0, Math.min(1.0, resampled[i] * targetGain));
+    }
+
+    console.log(`[WhisperClient] Utterance captured: ${(resampled.length / 16000).toFixed(1)}s (peak: ${maxAmp.toFixed(3)}, gain: ${targetGain.toFixed(1)}x)`);
 
     // Queue for transcription
     this.pendingAudioQueue.push(resampled);
@@ -255,25 +293,17 @@ export class WhisperClient {
     });
   }
 
-  private downsampleTo16k(buffer: Float32Array, inputRate: number): Float32Array {
+  private resampleTo16k(buffer: Float32Array, inputRate: number): Float32Array {
     if (inputRate === 16000) return buffer;
     const ratio = inputRate / 16000;
     const newLength = Math.round(buffer.length / ratio);
     const result = new Float32Array(newLength);
-    let offsetResult = 0;
-    let offsetBuffer = 0;
-
-    while (offsetResult < result.length) {
-      const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
-      let accum = 0;
-      let count = 0;
-      for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
-        accum += buffer[i];
-        count++;
-      }
-      result[offsetResult] = count > 0 ? accum / count : 0;
-      offsetResult++;
-      offsetBuffer = nextOffsetBuffer;
+    for (let i = 0; i < newLength; i++) {
+      const origIndex = i * ratio;
+      const index1 = Math.floor(origIndex);
+      const index2 = Math.min(index1 + 1, buffer.length - 1);
+      const frac = origIndex - index1;
+      result[i] = buffer[index1] * (1 - frac) + buffer[index2] * frac;
     }
     return result;
   }
@@ -288,9 +318,12 @@ export class WhisperClient {
       this.sourceNode.disconnect();
       this.sourceNode = null;
     }
-    this.audioBuffer = [];
-    this.totalSamples = 0;
+    this.preRollBuffer = [];
+    this.speechBuffer = [];
+    this.totalSpeechSamples = 0;
+    this.isSpeaking = false;
     this.silenceFrames = 0;
+    this.consecutiveSpeechFrames = 0;
     this.pendingAudioQueue = [];
     this.isProcessing = false;
   }
