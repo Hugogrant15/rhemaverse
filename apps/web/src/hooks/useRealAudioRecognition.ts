@@ -18,12 +18,14 @@ interface AudioRecognitionOptions {
     relatedPassages?: string[];
   }) => void;
   onTranslationSwitchRequested?: (targetTranslation: string, rawText: string) => void;
+  isContextEnabled?: boolean;
 }
 
 export function useRealAudioRecognition({
   onTranscript,
   onScriptureDetected,
-  onTranslationSwitchRequested
+  onTranslationSwitchRequested,
+  isContextEnabled = false
 }: AudioRecognitionOptions) {
   const [isListening, setIsListening] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -97,8 +99,8 @@ export function useRealAudioRecognition({
   const handleSpeechText = useCallback((transcript: string, isFinal: boolean) => {
     onTranscript(transcript.trim(), isFinal);
 
-    // Run client-side NLP with Stateful Armed Memory Buffer (10-12s TTL)
-    const { scripture, nextContext } = parseScriptureWithContext(transcript, armedContextRef.current);
+    // Run client-side NLP with Stateful Armed Memory Buffer (10-12s TTL) and optional Thematic Context
+    const { scripture, nextContext } = parseScriptureWithContext(transcript, armedContextRef.current, isContextEnabled);
     if (nextContext) {
       armedContextRef.current = nextContext;
     }
@@ -120,7 +122,7 @@ export function useRealAudioRecognition({
         onTranslationSwitchRequested(requestedTranslation, transcript);
       }
     }
-  }, [onTranscript, onScriptureDetected, onTranslationSwitchRequested]);
+  }, [onTranscript, onScriptureDetected, onTranslationSwitchRequested, isContextEnabled]);
 
   // Start Offline Whisper Engine using currently active MediaStream and AudioContext
   const startOfflineWhisper = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {

@@ -158,7 +158,8 @@ function normalizeTranscript(raw: string): string {
  */
 export function parseScriptureWithContext(
   rawText: string,
-  currentContext?: ArmedContext | null
+  currentContext?: ArmedContext | null,
+  enableContext = false
 ): { scripture: ClientParsedScripture | null; nextContext: ArmedContext | null } {
   const lower = rawText.toLowerCase();
 
@@ -264,37 +265,40 @@ export function parseScriptureWithContext(
     }
   }
 
-  // CASE 5: Thematic / Story matching (e.g. "Jonah and the fish", "God created the heaven")
-  const theme = detectThematicScripture(rawText);
-  if (theme) {
-    return {
-      scripture: {
-        book: theme.primaryVerse.book,
-        chapter: theme.primaryVerse.chapter,
-        startVerse: theme.primaryVerse.verse,
-        translation: detectedTranslation,
-        isThematic: true,
-        themeTitle: theme.topic
-      },
-      nextContext: null
-    };
-  }
+  // CASES 5 & 6: Thematic / Sermon context matching (ONLY active when enableContext is explicitly TRUE)
+  if (enableContext) {
+    // CASE 5: Thematic / Story matching (e.g. "Jonah and the fish", "God created the heaven")
+    const theme = detectThematicScripture(rawText);
+    if (theme) {
+      return {
+        scripture: {
+          book: theme.primaryVerse.book,
+          chapter: theme.primaryVerse.chapter,
+          startVerse: theme.primaryVerse.verse,
+          translation: detectedTranslation,
+          isThematic: true,
+          themeTitle: theme.topic
+        },
+        nextContext: null
+      };
+    }
 
-  // CASE 6: OpenBible Topical Dictionary Matching (e.g. "tithing and offering", "walking in the spirit", "overcoming fear")
-  const topical = findTopicalMatch(rawText);
-  if (topical) {
-    return {
-      scripture: {
-        book: topical.primaryVerse.book,
-        chapter: topical.primaryVerse.chapter,
-        startVerse: topical.primaryVerse.verse,
-        translation: detectedTranslation,
-        isThematic: true,
-        themeTitle: topical.topic,
-        relatedPassages: topical.relatedVerses.map(r => r.label)
-      },
-      nextContext: null
-    };
+    // CASE 6: OpenBible Topical Dictionary Matching (e.g. "tithing and offering", "walking in the spirit", "overcoming fear")
+    const topical = findTopicalMatch(rawText);
+    if (topical) {
+      return {
+        scripture: {
+          book: topical.primaryVerse.book,
+          chapter: topical.primaryVerse.chapter,
+          startVerse: topical.primaryVerse.verse,
+          translation: detectedTranslation,
+          isThematic: true,
+          themeTitle: topical.topic,
+          relatedPassages: topical.relatedVerses.map(r => r.label)
+        },
+        nextContext: null
+      };
+    }
   }
 
   // If previous context timed out (>12s), drop it

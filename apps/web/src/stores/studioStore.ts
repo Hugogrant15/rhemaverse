@@ -12,6 +12,8 @@ export interface StudioState {
   isTextCleared: boolean;
   isBlackout: boolean;
   isAutoLive: boolean;
+  isContextEnabled: boolean;
+  autoDismissSeconds: number;
   displayMode: 'full' | 'lower-third';
   selectedTranslation: string;
   hearingText: string;
@@ -41,6 +43,8 @@ const defaultState: StudioState = {
   isTextCleared: false,
   isBlackout: false,
   isAutoLive: false,
+  isContextEnabled: false,
+  autoDismissSeconds: 0,
   displayMode: 'lower-third',
   selectedTranslation: 'KJV',
   hearingText: '...for God so loved the world...',

@@ -16,7 +16,8 @@ import {
   CheckCircle2,
   Sliders,
   Check,
-  ShieldCheck
+  ShieldCheck,
+  Sparkles
 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
@@ -307,6 +308,24 @@ export const Header: React.FC<HeaderProps> = ({
               <span>Supervised</span>
             </>
           )}
+        </button>
+
+        {/* Context AI Switcher: Direct Scriptures Only vs Thematic/Sermon Context */}
+        <button
+          onClick={() => updateState((prev) => ({ ...prev, isContextEnabled: !prev.isContextEnabled }))}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border transition shadow-sm cursor-pointer ${
+            state.isContextEnabled
+              ? 'bg-purple-600 text-white border-purple-500 hover:bg-purple-500 shadow-purple-500/20'
+              : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+          title={
+            state.isContextEnabled
+              ? 'Context AI: ON (AI actively listens for sermon topics and story themes)'
+              : 'Context AI: OFF (AI strictly listens ONLY for explicit Scripture citations like "John 3:16", preventing unannounced context popups)'
+          }
+        >
+          <Sparkles className={`w-3 h-3 ${state.isContextEnabled ? 'text-amber-300 animate-pulse' : 'text-slate-400'}`} />
+          <span>Context: {state.isContextEnabled ? 'ON' : 'OFF'}</span>
         </button>
 
         {/* 1. Unified Speech Engine & Cloud Status Pill */}

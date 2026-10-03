@@ -6,7 +6,7 @@ import { SettingsModal } from '../components/SettingsModal';
 import { NetworkCastModal } from '../components/NetworkCastModal';
 import { MultiViewMatrixModal } from '../components/MultiViewMatrixModal';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Header } from '../components/Header';
 import { LeftDock } from '../components/LeftDock';
 import { TranscriptionPane } from '../components/TranscriptionPane';
@@ -173,8 +173,23 @@ export const Dashboard: React.FC = () => {
   } = useRealAudioRecognition({
     onTranscript: handleTranscript,
     onScriptureDetected: handleScriptureDetected,
-    onTranslationSwitchRequested: (targetTr) => handleTranslationSwitch(targetTr, 'voice')
+    onTranslationSwitchRequested: (targetTr) => handleTranslationSwitch(targetTr, 'voice'),
+    isContextEnabled: state.isContextEnabled
   });
+
+  // Auto-Dismiss Timer: Automatically hides the lower-third scripture to return 100% full screen to pastor camera
+  useEffect(() => {
+    if (!state.autoDismissSeconds || state.autoDismissSeconds <= 0 || state.isTextCleared || !state.activeVerse) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      updateState({ isTextCleared: true });
+      showToast(`🎥 Returned to 100% Camera (Auto-Dismiss: ${state.autoDismissSeconds}s)`);
+    }, state.autoDismissSeconds * 1000);
+
+    return () => clearTimeout(timer);
+  }, [state.activeVerse?.id, state.autoDismissSeconds, state.isTextCleared]);
 
   const toggleMic = () => {
     if (isListening) {
