@@ -1,5 +1,5 @@
 
-import { getBookNumber } from '../data/bibleMetadata';
+import { getBookNumber, isCanonicalBibleBook, normalizeBibleBook, CanonicalBibleBook } from '../data/bibleMetadata';
 
 export interface VerseResult {
   book: string;
@@ -8,6 +8,7 @@ export interface VerseResult {
   translation: string;
   text: string;
   source: 'cache' | 'offline_bundle' | 'cloud_api' | 'not_found';
+  error?: string;
 }
 
 // Built-in foundational verse library for instant offline access
@@ -112,7 +113,10 @@ function cleanScriptureText(text: string): string {
 let fullOfflineBible: Record<string, Record<string, string[]>> | null = null;
 let loadPromise: Promise<Record<string, Record<string, string[]>> | null> | null = null;
 
-export async function getOfflineKjvVerse(book: string, chapter: number, verse: number): Promise<string | null> {
+export async function getOfflineKjvChapter(book: string, chapter: number): Promise<Array<{ verse: number; text: string }> | null> {
+  const normBook = normalizeBibleBook(book);
+  if (!normBook) return null;
+
   if (!fullOfflineBible) {
     if (!loadPromise) {
       loadPromise = (async () => {
@@ -131,8 +135,52 @@ export async function getOfflineKjvVerse(book: string, chapter: number, verse: n
     await loadPromise;
   }
 
-  if (fullOfflineBible && fullOfflineBible[book] && fullOfflineBible[book][String(chapter)]) {
-    const verses = fullOfflineBible[book][String(chapter)];
+  let bookData = fullOfflineBible?.[normBook];
+  if (!bookData) {
+    const matchedKey = Object.keys(fullOfflineBible || {}).find(k => k.toLowerCase() === normBook.toLowerCase());
+    if (matchedKey) bookData = fullOfflineBible?.[matchedKey];
+  }
+
+  if (bookData && bookData[String(chapter)]) {
+    const verses = bookData[String(chapter)];
+    return verses.map((text, idx) => ({
+      verse: idx + 1,
+      text: cleanScriptureText(text)
+    }));
+  }
+  return null;
+}
+
+export async function getOfflineKjvVerse(book: string, chapter: number, verse: number): Promise<string | null> {
+  const normBook = normalizeBibleBook(book);
+  if (!normBook) return null;
+
+  if (!fullOfflineBible) {
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          const res = await fetch('/bibles/kjv.json');
+          if (res.ok) {
+            fullOfflineBible = await res.json();
+            return fullOfflineBible;
+          }
+        } catch (err) {
+          console.warn('Failed to load /bibles/kjv.json:', err);
+        }
+        return null;
+      })();
+    }
+    await loadPromise;
+  }
+
+  let bookData = fullOfflineBible?.[normBook];
+  if (!bookData) {
+    const matchedKey = Object.keys(fullOfflineBible || {}).find(k => k.toLowerCase() === normBook.toLowerCase());
+    if (matchedKey) bookData = fullOfflineBible?.[matchedKey];
+  }
+
+  if (bookData && bookData[String(chapter)]) {
+    const verses = bookData[String(chapter)];
     if (verse >= 1 && verse <= verses.length) {
       return verses[verse - 1];
     }
@@ -147,7 +195,46 @@ export async function fetchScripturePassage(
   translation: string = 'KJV'
 ): Promise<VerseResult> {
   const normTrans = translation.toUpperCase();
-  const verseKey = `${book}_${chapter}_${verse}`;
+  const canonicalBook = normalizeBibleBook(book);
+  if (!canonicalBook) {
+    return {
+      book,
+      chapter,
+      verse,
+      translation: normTrans,
+      text: '',
+      source: 'not_found',
+      error: `"${book}" is not a recognized Bible book.`
+    };
+  }
+
+  if (chapter <= 0 || verse <= 0) {
+    return {
+      book: canonicalBook,
+      chapter,
+      verse,
+      translation: normTrans,
+      text: '',
+      source: 'not_found',
+      error: `Invalid citation: ${canonicalBook} ${chapter}:${verse}`
+    };
+  }
+
+  // Pre-flight validation: check if verse exceeds maximum verses in chapter
+  const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
+  if (offlineChapter && offlineChapter.length > 0 && verse > offlineChapter.length) {
+    return {
+      book: canonicalBook,
+      chapter,
+      verse,
+      translation: normTrans,
+      text: '',
+      source: 'not_found',
+      error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter} (Chapter has only ${offlineChapter.length} verses).`
+    };
+  }
+
+  const verseKey = `${canonicalBook}_${chapter}_${verse}`;
   const storageKey = `${CACHE_KEY_PREFIX}${verseKey}_${normTrans}`;
 
   // 1. Check Permanent Local Storage Cache
@@ -155,7 +242,7 @@ export async function fetchScripturePassage(
     const cached = localStorage.getItem(storageKey);
     if (cached) {
       return {
-        book,
+        book: canonicalBook,
         chapter,
         verse,
         translation: normTrans,
@@ -202,45 +289,59 @@ export async function fetchScripturePassage(
   // 4. Primary Cloud Fetch: bolls.life (Coverage for NIV, MSG, AMP, NLT, ESV, NKJV)
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     try {
-      const bookNumber = getBookNumber(book);
-      const bollsTrans = ['KJV', 'NIV', 'MSG', 'AMP', 'NLT', 'ESV', 'NKJV'].includes(normTrans)
-        ? normTrans
-        : 'KJV';
+      const bookNumber = getBookNumber(canonicalBook);
+      if (bookNumber) {
+        const bollsTrans = ['KJV', 'NIV', 'MSG', 'AMP', 'NLT', 'ESV', 'NKJV'].includes(normTrans)
+          ? normTrans
+          : 'KJV';
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-      const res = await fetch(`https://bolls.life/get-verse/${bollsTrans}/${bookNumber}/${chapter}/${verse}/`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
+        const res = await fetch(`https://bolls.life/get-verse/${bollsTrans}/${bookNumber}/${chapter}/${verse}/`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
 
-      if (res.status === 404) {
-        return {
-          book,
-          chapter,
-          verse,
-          translation: normTrans,
-          text: `Verse ${verse} not found in ${book} Chapter ${chapter}. Please check the citation.`,
-          source: 'not_found'
-        };
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        const rawText = data?.text ? cleanScriptureText(data.text) : '';
-        if (rawText) {
-          try {
-            localStorage.setItem(storageKey, rawText);
-          } catch {}
+        if (res.status === 404) {
+          const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
+          if (offlineCanonical) {
+            return {
+              book: canonicalBook,
+              chapter,
+              verse,
+              translation: 'KJV',
+              text: offlineCanonical,
+              source: 'offline_bundle'
+            };
+          }
           return {
-            book,
+            book: canonicalBook,
             chapter,
             verse,
             translation: normTrans,
-            text: rawText,
-            source: 'cloud_api'
+            text: '',
+            source: 'not_found',
+            error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
           };
+        }
+
+        if (res.ok) {
+          const data = await res.json();
+          const rawText = data?.text ? cleanScriptureText(data.text) : '';
+          if (rawText) {
+            try {
+              localStorage.setItem(storageKey, rawText);
+            } catch {}
+            return {
+              book: canonicalBook,
+              chapter,
+              verse,
+              translation: normTrans,
+              text: rawText,
+              source: 'cloud_api'
+            };
+          }
         }
       }
     } catch (err) {
@@ -253,20 +354,32 @@ export async function fetchScripturePassage(
       const timeoutId = setTimeout(() => controller.abort(), 3500);
 
       const apiTranslation = normTrans === 'KJV' ? 'kjv' : 'web';
-      const query = encodeURIComponent(`${book} ${chapter}:${verse}`);
+      const query = encodeURIComponent(`${canonicalBook} ${chapter}:${verse}`);
       const res = await fetch(`https://bible-api.com/${query}?translation=${apiTranslation}`, {
         signal: controller.signal
       });
       clearTimeout(timeoutId);
 
       if (res.status === 404) {
+        const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
+        if (offlineCanonical) {
+          return {
+            book: canonicalBook,
+            chapter,
+            verse,
+            translation: 'KJV',
+            text: offlineCanonical,
+            source: 'offline_bundle'
+          };
+        }
         return {
-          book,
+          book: canonicalBook,
           chapter,
           verse,
           translation: normTrans,
-          text: `Verse ${verse} not found in ${book} Chapter ${chapter}. Please verify the reference.`,
-          source: 'not_found'
+          text: '',
+          source: 'not_found',
+          error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
         };
       }
 
@@ -278,7 +391,7 @@ export async function fetchScripturePassage(
             localStorage.setItem(storageKey, rawText);
           } catch {}
           return {
-            book,
+            book: canonicalBook,
             chapter,
             verse,
             translation: normTrans,
@@ -295,10 +408,10 @@ export async function fetchScripturePassage(
   // 6. Fail-Safe Offline Canonical Fallback:
   // If offline or cloud failed, NEVER show an error to the congregation!
   // Serve the complete scripture text from the local 31,102-verse Bible.
-  const offlineCanonical = await getOfflineKjvVerse(book, chapter, verse);
+  const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
   if (offlineCanonical) {
     return {
-      book,
+      book: canonicalBook,
       chapter,
       verse,
       translation: normTrans === 'KJV' ? 'KJV' : `${normTrans}`,
@@ -307,13 +420,95 @@ export async function fetchScripturePassage(
     };
   }
 
-  // 7. Non-existent verse notice
+  // 7. Non-existent verse notice: Return text as empty string so it NEVER projects error to screens
   return {
-    book,
+    book: canonicalBook,
     chapter,
     verse,
     translation: normTrans,
-    text: `Verse ${verse} not found in ${book} Chapter ${chapter}. Please verify the reference.`,
-    source: 'not_found'
+    text: '',
+    source: 'not_found',
+    error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
   };
 }
+
+export async function fetchChapterVerses(
+  book: string,
+  chapter: number,
+  translation: string = 'KJV'
+): Promise<Array<{ verse: number; text: string }>> {
+  const normTrans = translation.toUpperCase();
+  const canonicalBook = normalizeBibleBook(book);
+  if (!canonicalBook) {
+    return [];
+  }
+
+  // 1. Direct Offline KJV Match (Instant 0ms, complete 100% of verses in chapter)
+  if (normTrans === 'KJV') {
+    const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
+    if (offlineChapter && offlineChapter.length > 0) {
+      return offlineChapter;
+    }
+  }
+
+  // 2. Cloud API: bolls.life get-chapter endpoint (Coverage for NIV, MSG, AMP, NLT, ESV, NKJV)
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const bookNumber = getBookNumber(canonicalBook);
+      if (bookNumber) {
+        const bollsTrans = ['KJV', 'NIV', 'MSG', 'AMP', 'NLT', 'ESV', 'NKJV'].includes(normTrans)
+          ? normTrans
+          : 'KJV';
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const res = await fetch(`https://bolls.life/get-chapter/${bollsTrans}/${bookNumber}/${chapter}/`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            const mapped = data.map((item: any) => {
+              const cleaned = cleanScriptureText(item.text || '');
+              const vNum = Number(item.verse);
+              // Cache individual verse in localStorage for future single-verse lookup
+              try {
+                const storageKey = `${CACHE_KEY_PREFIX}${canonicalBook}_${chapter}_${vNum}_${normTrans}`;
+                localStorage.setItem(storageKey, cleaned);
+              } catch {}
+              return {
+                verse: vNum,
+                text: cleaned
+              };
+            });
+            return mapped;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch full chapter from bolls.life:', err);
+    }
+  }
+
+  // 3. Fallback: Return complete offline KJV chapter so operator is NEVER left with an empty screen
+  const fallbackKjv = await getOfflineKjvChapter(canonicalBook, chapter);
+  if (fallbackKjv && fallbackKjv.length > 0) {
+    return fallbackKjv;
+  }
+
+  return [];
+}
+
+export async function getChapterVersesCount(book: string, chapter: number): Promise<number> {
+  const canonicalBook = normalizeBibleBook(book);
+  if (!canonicalBook) return 0;
+  const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
+  if (offlineChapter && offlineChapter.length > 0) {
+    return offlineChapter.length;
+  }
+  return 0;
+}
+

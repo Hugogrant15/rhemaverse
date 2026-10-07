@@ -82,7 +82,10 @@ export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchT
         if (!v || v.isSong || v.isAnnouncement) return;
         const targetVerse = v.verse + 1;
         fetchScripturePassage(v.book, v.chapter, targetVerse, v.translation).then((res) => {
-          if (res.source === 'not_found') return;
+          if (res.source === 'not_found' || !res.text) {
+            onShowToast?.(`⚠️ No verse ${targetVerse} in ${v.book} ${v.chapter}`);
+            return;
+          }
           updateState({
             activeVerse: {
               ...v,
@@ -103,7 +106,10 @@ export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchT
         if (!v || v.isSong || v.isAnnouncement || v.verse <= 1) return;
         const targetVerse = v.verse - 1;
         fetchScripturePassage(v.book, v.chapter, targetVerse, v.translation).then((res) => {
-          if (res.source === 'not_found') return;
+          if (res.source === 'not_found' || !res.text) {
+            onShowToast?.(`⚠️ No verse ${targetVerse} in ${v.book} ${v.chapter}`);
+            return;
+          }
           updateState({
             activeVerse: {
               ...v,

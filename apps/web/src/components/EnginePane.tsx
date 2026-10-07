@@ -11,6 +11,7 @@ import { StudioState } from '../stores/studioStore';
 interface EnginePaneProps {
   state: StudioState;
   updateState: (updater: Partial<StudioState> | ((prev: StudioState) => StudioState)) => void;
+  onShowToast?: (msg: string) => void;
 }
 
 const TRANSLATIONS = ['AMP', 'ASV', 'KJV', 'MSG', 'NKJV', 'NLT', 'TK', 'TWI-AS', 'TWI-KR', 'YLT'];
@@ -43,7 +44,7 @@ const TOPIC_CATEGORIES = [
   'Wisdom & Destiny'
 ];
 
-export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) => {
+export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState, onShowToast }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [verses, setVerses] = useState<VerseItem[]>(SAMPLE_VERSES);
   const [showManualBackup, setShowManualBackup] = useState(false);
@@ -65,6 +66,10 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
   const handleLoadTopicVerse = async (book: string, chapter: number, verse: number) => {
     const tr = state.selectedTranslation;
     const res = await fetchScripturePassage(book, chapter, verse, tr);
+    if (res.source === 'not_found' || !res.text) {
+      onShowToast?.(`⚠️ ${res.error || `Passage ${book} ${chapter}:${verse} unavailable`}`);
+      return;
+    }
     const newVerse: VerseItem = {
       id: `${book}-${chapter}-${verse}-${tr}`.toLowerCase(),
       book,
@@ -86,6 +91,10 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
     if (parsed) {
       const tr = parsed.translation || state.selectedTranslation;
       const res = await fetchScripturePassage(parsed.book, parsed.chapter, parsed.startVerse, tr);
+      if (res.source === 'not_found' || !res.text) {
+        onShowToast?.(`⚠️ ${res.error || `Citation not found: ${parsed.book} ${parsed.chapter}:${parsed.startVerse}`}`);
+        return;
+      }
       const foundVerse: VerseItem = {
         id: `${parsed.book}-${parsed.chapter}-${parsed.startVerse}-${tr}`.toLowerCase(),
         book: parsed.book,
@@ -97,37 +106,59 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
       };
       setVerses([foundVerse, ...SAMPLE_VERSES]);
 
-      const alertLabel = parsed.isThematic && parsed.themeTitle
-        ? `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr}) · [Topic: ${parsed.themeTitle}]`
-        : `${parsed.book} ${parsed.chapter}:${parsed.startVerse}`;
-
-      updateState({
-        activeVerse: foundVerse,
-        isOnAir: true,
-        isTextCleared: false,
-        isBlackout: false,
-        detectedAlert: { verse: alertLabel, confidence: parsed.isThematic ? 96 : 98 },
-        detectedTopic: parsed.isThematic ? {
-          topic: parsed.themeTitle || 'Sermon Theme',
-          primaryVerse: `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr})`,
-          relatedVerses: parsed.relatedPassages || []
-        } : state.detectedTopic
-      });
+      if (!state.isAutoLive) {
+        // Supervised Mode: Stage safely into Preview Deck
+        updateState({
+          stagedVerse: foundVerse,
+          detectedAlert: null
+        });
+        onShowToast?.(`🛡 STAGED: ${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr}) · Click Accept or Press Space to Project`);
+      } else {
+        // Auto-live Mode: Goes immediately to active projection
+        updateState({
+          activeVerse: foundVerse,
+          stagedVerse: null,
+          isOnAir: true,
+          isTextCleared: false,
+          isBlackout: false,
+          detectedAlert: null,
+          detectedTopic: parsed.isThematic ? {
+            topic: parsed.themeTitle || 'Sermon Theme',
+            primaryVerse: `${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr})`,
+            relatedVerses: parsed.relatedPassages || []
+          } : state.detectedTopic
+        });
+        onShowToast?.(`⚡ LIVE: ${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr})`);
+      }
     }
   };
 
   const handleGoLive = (verse: VerseItem) => {
-    updateState({
-      activeVerse: verse,
-      isOnAir: true,
-      isTextCleared: false,
-      isBlackout: false,
-      detectedAlert: { verse: `${verse.book} ${verse.chapter}:${verse.verse}`, confidence: verse.confidence || 98 }
-    });
+    if (!state.isAutoLive) {
+      // Supervised Mode: Stage safely into Preview Deck
+      updateState({
+        stagedVerse: verse,
+        detectedAlert: null
+      });
+      onShowToast?.(`🛡 STAGED: ${verse.book} ${verse.chapter}:${verse.verse} · Click Accept or Press Space to Project`);
+    } else {
+      // Auto-live Mode: Project immediately
+      updateState({
+        activeVerse: verse,
+        stagedVerse: null,
+        isOnAir: true,
+        isTextCleared: false,
+        isBlackout: false,
+        detectedAlert: null
+      });
+      onShowToast?.(`⚡ LIVE: ${verse.book} ${verse.chapter}:${verse.verse}`);
+    }
   };
 
   const handlePreview = (verse: VerseItem) => {
-    updateState({ activeVerse: verse });
+    // Stage into Preview Deck without changing live auditorium output
+    updateState({ stagedVerse: verse });
+    onShowToast?.(`🛡 STAGED IN PREVIEW: ${verse.book} ${verse.chapter}:${verse.verse}`);
   };
 
   return (
@@ -186,14 +217,18 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
               updateState({ selectedTranslation: nextTr });
               if (state.activeVerse && !state.activeVerse.isSong && !state.activeVerse.isAnnouncement) {
                 const res = await fetchScripturePassage(state.activeVerse.book, state.activeVerse.chapter, state.activeVerse.verse, nextTr);
-                updateState({
-                  activeVerse: {
-                    ...state.activeVerse,
-                    id: `${state.activeVerse.book}-${state.activeVerse.chapter}-${state.activeVerse.verse}-${nextTr}`.toLowerCase(),
-                    translation: nextTr,
-                    text: res.text
-                  }
-                });
+                if (res.source !== 'not_found' && res.text) {
+                  updateState({
+                    activeVerse: {
+                      ...state.activeVerse,
+                      id: `${state.activeVerse.book}-${state.activeVerse.chapter}-${state.activeVerse.verse}-${nextTr}`.toLowerCase(),
+                      translation: nextTr,
+                      text: res.text
+                    }
+                  });
+                } else {
+                  onShowToast?.(`⚠️ Translation ${nextTr} unavailable for current scripture`);
+                }
               }
             }}
             title="Click to cycle translation"
@@ -247,14 +282,18 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
                 updateState({ selectedTranslation: tr });
                 if (state.activeVerse && !state.activeVerse.isSong && !state.activeVerse.isAnnouncement) {
                   const res = await fetchScripturePassage(state.activeVerse.book, state.activeVerse.chapter, state.activeVerse.verse, tr);
-                  updateState({
-                    activeVerse: {
-                      ...state.activeVerse,
-                      id: `${state.activeVerse.book}-${state.activeVerse.chapter}-${state.activeVerse.verse}-${tr}`.toLowerCase(),
-                      translation: tr,
-                      text: res.text
-                    }
-                  });
+                  if (res.source !== 'not_found' && res.text) {
+                    updateState({
+                      activeVerse: {
+                        ...state.activeVerse,
+                        id: `${state.activeVerse.book}-${state.activeVerse.chapter}-${state.activeVerse.verse}-${tr}`.toLowerCase(),
+                        translation: tr,
+                        text: res.text
+                      }
+                    });
+                  } else {
+                    onShowToast?.(`⚠️ Translation ${tr} unavailable for current scripture`);
+                  }
                 }
               }}
               className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition ${
@@ -356,6 +395,7 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
             <ManualScriptureDropdownBar
               state={state}
               updateState={updateState}
+              onShowToast={onShowToast}
               isCompact={true}
             />
           </div>
@@ -476,9 +516,10 @@ export const EnginePane: React.FC<EnginePaneProps> = ({ state, updateState }) =>
                 <button
                   onClick={() => handleGoLive(verse)}
                   className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shadow-sm"
+                  title={state.isAutoLive ? "Project immediately to live auditorium" : "Stage safely into preview deck"}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Go Live</span>
+                  <span>{state.isAutoLive ? 'Go Live' : 'Stage Verse'}</span>
                 </button>
               </div>
             </div>

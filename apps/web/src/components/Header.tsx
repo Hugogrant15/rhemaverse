@@ -12,16 +12,20 @@ import {
   Moon,
   Cpu,
   Zap,
-  DownloadCloud,
-  CheckCircle2,
-  Sliders,
   Check,
+  CheckCircle2,
+  DownloadCloud,
+  Sliders,
   ShieldCheck,
-  Sparkles
+  Sparkles,
+  Video,
+  VideoOff
 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
+import { showSuccessToast } from '../utils/alerts';
 import { WhisperProgress } from '../services/whisperClient';
+import { useCameraVideo } from '../hooks/useCameraVideo';
 
 interface HeaderProps {
   state: StudioState;
@@ -76,6 +80,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [showServiceMenu, setShowServiceMenu] = useState(false);
   const [openEngineMenu, setOpenEngineMenu] = useState(false);
   const [openDeviceMenu, setOpenDeviceMenu] = useState(false);
+  const [openCameraMenu, setOpenCameraMenu] = useState(false);
+
+  const { devices: cameraDevices } = useCameraVideo(Boolean(state.cameraEnabled), state.selectedCameraId);
 
   const network = useNetworkMonitor();
 
@@ -150,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => {
                     localStorage.removeItem('rv_bible_cache_v3_');
                     setOpenMenu(null);
-                    alert('Bible passage cache cleared!');
+                    showSuccessToast('Bible passage cache cleared!');
                   }}
                   className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
                 >
@@ -328,6 +335,67 @@ export const Header: React.FC<HeaderProps> = ({
           <span>Context: {state.isContextEnabled ? 'ON' : 'OFF'}</span>
         </button>
 
+        {/* Live Camera / vMix Video Capture Control */}
+        <div className="relative">
+          <div className="flex items-center">
+            <button
+              onClick={() => updateState((prev) => ({ ...prev, cameraEnabled: !prev.cameraEnabled }))}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-l-md text-[11px] font-bold border transition shadow-sm cursor-pointer ${
+                state.cameraEnabled
+                  ? 'bg-rose-500 text-white border-rose-600 hover:bg-rose-600 shadow-rose-500/20'
+                  : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Toggle Live Camera Feed (vMix Video / HDMI Capture Card / Webcam) behind scriptures"
+            >
+              {state.cameraEnabled ? <Video className="w-3 h-3 text-white animate-pulse" /> : <VideoOff className="w-3 h-3 text-slate-400" />}
+              <span>{state.cameraEnabled ? 'Live Cam ON' : 'Camera'}</span>
+            </button>
+            <button
+              onClick={() => setOpenCameraMenu(!openCameraMenu)}
+              className={`px-1.5 py-1 rounded-r-md text-[11px] font-bold border-y border-r transition cursor-pointer ${
+                state.cameraEnabled
+                  ? 'bg-rose-600 text-white border-rose-700 hover:bg-rose-700'
+                  : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Select Camera Input (vMix Video, OBS Virtual Camera, Capture Card)"
+            >
+              <ChevronDown className="w-2.5 h-2.5" />
+            </button>
+          </div>
+
+          {openCameraMenu && (
+            <div className="absolute right-0 mt-1 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl py-2 z-50 text-xs">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Camera / Video Input
+              </div>
+              {cameraDevices.length === 0 ? (
+                <div className="px-3 py-2 text-[11px] text-slate-400 italic">
+                  No camera detected. Plug in camera or click "External" in vMix.
+                </div>
+              ) : (
+                cameraDevices.map((d) => {
+                  const isSelected = state.selectedCameraId === d.deviceId || (!state.selectedCameraId && cameraDevices[0]?.deviceId === d.deviceId);
+                  return (
+                    <button
+                      key={d.deviceId}
+                      onClick={() => {
+                        updateState({ selectedCameraId: d.deviceId, cameraEnabled: true });
+                        setOpenCameraMenu(false);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                        isSelected ? 'text-amber-500 font-bold bg-amber-500/10' : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="truncate pr-2">{d.label}</span>
+                      {isSelected && <Check className="w-3 h-3 text-amber-500 shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
         {/* 1. Unified Speech Engine & Cloud Status Pill */}
         <div className="relative">
           <button
@@ -449,7 +517,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
-            title="Bottom 25% Strap"
+            title="Bottom Lower-Third Ribbon (Hotkey: L)"
           >
             ▬ Bottom
           </button>
@@ -460,7 +528,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
-            title="Full Slide"
+            title="Full Screen Slide (Hotkey: L)"
           >
             ⛶ Slide
           </button>

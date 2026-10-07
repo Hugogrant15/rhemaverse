@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Book, Play, Sparkles, Eye, ArrowRight, BookOpen, Layers } from 'lucide-react';
-import { BIBLE_METADATA, getBookChaptersCount } from '../data/bibleMetadata';
-import { fetchScripturePassage } from '../services/bibleService';
+import { Search, Book, Play, Sparkles, Eye, ArrowRight, BookOpen, Layers, Loader2 } from 'lucide-react';
+import { BIBLE_METADATA, getBookChaptersCount, CanonicalBibleBook, normalizeBibleBook, isCanonicalBibleBook } from '../data/bibleMetadata';
+import { fetchScripturePassage, fetchChapterVerses } from '../services/bibleService';
 import { parseScriptureFromText } from '../utils/clientScriptureNlp';
 import { StudioState } from '../stores/studioStore';
 import { ManualScriptureDropdownBar } from './ManualScriptureDropdownBar';
@@ -14,24 +14,48 @@ interface BibleLibraryPaneProps {
 
 export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updateState, onShowToast }) => {
   const [fastSearchQuery, setFastSearchQuery] = useState('');
-  const [selectedBook, setSelectedBook] = useState('John');
-  const [selectedChapter, setSelectedChapter] = useState(3);
-  const [activeTranslation, setActiveTranslation] = useState(state.selectedTranslation || 'KJV');
+  const selectedBook: CanonicalBibleBook = state.bibleNavigation?.book || 'Genesis';
+  const selectedChapter = state.bibleNavigation?.chapter || 1;
+  const activeTranslation = state.bibleNavigation?.translation || state.selectedTranslation || 'KJV';
   const [chapterVerses, setChapterVerses] = useState<Array<{ verse: number; text: string }>>([]);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
 
-  // Load verses for current book & chapter
+  // Automatically sync book and chapter when studio active or voice-detected scripture changes
+  useEffect(() => {
+    const target = state.activeVerse || state.stagedVerse;
+    if (target && !target.isSong && !target.isAnnouncement && !target.isGiving && !target.isTimer && !target.isPledgeTracker) {
+      const normBook = normalizeBibleBook(target.book);
+      if (normBook && (normBook !== state.bibleNavigation?.book || target.chapter !== state.bibleNavigation?.chapter)) {
+        updateState((prev) => ({
+          ...prev,
+          bibleNavigation: {
+            book: normBook,
+            chapter: target.chapter || 1,
+            verse: target.verse || 1,
+            translation: target.translation || prev.selectedTranslation || 'KJV'
+          }
+        }));
+      }
+    }
+  }, [
+    state.activeVerse?.id,
+    state.activeVerse?.book,
+    state.activeVerse?.chapter,
+    state.activeVerse?.isSong,
+    state.stagedVerse?.id
+  ]);
+
+  // Load ALL verses for current book & chapter without 20-verse limitation
   const loadChapterVerses = async (book: string, chapter: number, translation: string) => {
     setIsLoadingChapter(true);
-    const versesToLoad = [1, 2, 3, 4, 5, 14, 15, 16, 17, 18, 19, 20];
-    const loaded = await Promise.all(
-      versesToLoad.map(async (v) => {
-        const res = await fetchScripturePassage(book, chapter, v, translation);
-        return { verse: v, text: res.text };
-      })
-    );
-    setChapterVerses(loaded);
-    setIsLoadingChapter(false);
+    try {
+      const loaded = await fetchChapterVerses(book, chapter, translation);
+      setChapterVerses(loaded);
+    } catch (err) {
+      console.error('Failed to load chapter verses:', err);
+    } finally {
+      setIsLoadingChapter(false);
+    }
   };
 
   useEffect(() => {
@@ -45,15 +69,18 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
 
     const parsed = parseScriptureFromText(fastSearchQuery);
     if (parsed) {
-      setSelectedBook(parsed.book);
-      setSelectedChapter(parsed.chapter);
+      const normBook = normalizeBibleBook(parsed.book) || 'Genesis';
       const tr = parsed.translation || activeTranslation;
-      if (parsed.translation) setActiveTranslation(parsed.translation);
 
-      const res = await fetchScripturePassage(parsed.book, parsed.chapter, parsed.startVerse, tr);
+      const res = await fetchScripturePassage(normBook, parsed.chapter, parsed.startVerse, tr);
+      if (res.source === 'not_found' || !res.text) {
+        onShowToast?.(`⚠️ ${res.error || `Citation not found: ${normBook} ${parsed.chapter}:${parsed.startVerse}`}`);
+        return;
+      }
+
       const verified = {
-        id: `${parsed.book}-${parsed.chapter}-${parsed.startVerse}-${tr}`.toLowerCase(),
-        book: parsed.book,
+        id: `${normBook}-${parsed.chapter}-${parsed.startVerse}-${tr}`.toLowerCase(),
+        book: normBook,
         chapter: parsed.chapter,
         verse: parsed.startVerse,
         translation: tr,
@@ -61,15 +88,40 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
         text: res.text
       };
 
-      updateState({
-        activeVerse: verified,
-        selectedTranslation: tr,
-        isOnAir: true,
-        isTextCleared: false,
-        isBlackout: false
-      });
-
-      onShowToast?.(`⚡ LIVE: ${parsed.book} ${parsed.chapter}:${parsed.startVerse} (${tr})`);
+      if (!state.isAutoLive) {
+        // Supervised Mode: Stage safely into Preview Deck, do NOT push live!
+        updateState((prev) => ({
+          ...prev,
+          stagedVerse: verified,
+          selectedTranslation: tr,
+          bibleNavigation: {
+            book: normBook,
+            chapter: parsed.chapter,
+            verse: parsed.startVerse,
+            translation: tr
+          }
+        }));
+        onShowToast?.(`🛡 STAGED: ${normBook} ${parsed.chapter}:${parsed.startVerse} (${tr}) · Click Accept or Press Space to Project`);
+      } else {
+        // Auto-live Mode: Goes immediately to projection
+        updateState((prev) => ({
+          ...prev,
+          activeVerse: verified,
+          stagedVerse: null,
+          selectedTranslation: tr,
+          bibleNavigation: {
+            book: normBook,
+            chapter: parsed.chapter,
+            verse: parsed.startVerse,
+            translation: tr
+          },
+          isOnAir: true,
+          isTextCleared: false,
+          isBlackout: false,
+          detectedAlert: null
+        }));
+        onShowToast?.(`⚡ LIVE: ${normBook} ${parsed.chapter}:${parsed.startVerse} (${tr})`);
+      }
       setFastSearchQuery('');
     } else {
       onShowToast?.(`Could not parse "${fastSearchQuery}". Try e.g. "Romans 8:28" or "John 3:16"`);
@@ -77,6 +129,11 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
   };
 
   const handlePushVerseLive = async (verseNum: number, text: string) => {
+    if (!text) {
+      onShowToast?.(`⚠️ Verse text is empty or unavailable.`);
+      return;
+    }
+
     const verified = {
       id: `${selectedBook}-${selectedChapter}-${verseNum}-${activeTranslation}`.toLowerCase(),
       book: selectedBook,
@@ -87,15 +144,42 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
       text
     };
 
-    updateState({
-      activeVerse: verified,
-      selectedTranslation: activeTranslation,
-      isOnAir: true,
-      isTextCleared: false,
-      isBlackout: false
-    });
-
-    onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${verseNum} (${activeTranslation})`);
+    if (!state.isAutoLive) {
+      // Supervised Mode: Stage safely into Preview Deck
+      updateState((prev) => ({
+        ...prev,
+        stagedVerse: verified,
+        selectedTranslation: activeTranslation,
+        bibleNavigation: {
+          ...prev.bibleNavigation,
+          book: selectedBook,
+          chapter: selectedChapter,
+          verse: verseNum,
+          translation: activeTranslation
+        }
+      }));
+      onShowToast?.(`🛡 STAGED: ${selectedBook} ${selectedChapter}:${verseNum} (${activeTranslation}) · Click Accept or Press Space to Project`);
+    } else {
+      // Auto-live Mode: Goes live immediately
+      updateState((prev) => ({
+        ...prev,
+        activeVerse: verified,
+        stagedVerse: null,
+        selectedTranslation: activeTranslation,
+        bibleNavigation: {
+          ...prev.bibleNavigation,
+          book: selectedBook,
+          chapter: selectedChapter,
+          verse: verseNum,
+          translation: activeTranslation
+        },
+        isOnAir: true,
+        isTextCleared: false,
+        isBlackout: false,
+        detectedAlert: null
+      }));
+      onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${verseNum} (${activeTranslation})`);
+    }
   };
 
   return (
@@ -130,7 +214,7 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
             type="submit"
             className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] transition shadow"
           >
-            Go Live (↵)
+            {state.isAutoLive ? 'Go Live (↵)' : 'Stage Verse (↵)'}
           </button>
         </form>
 
@@ -152,12 +236,27 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
             <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono font-bold">
               {activeTranslation}
             </span>
+            {chapterVerses.length > 0 && (
+              <span className="text-xs px-2 py-0.5 rounded bg-slate-800/80 text-slate-300 font-mono font-semibold border border-slate-700/60">
+                {chapterVerses.length} {chapterVerses.length === 1 ? 'Verse' : 'Verses'}
+              </span>
+            )}
           </div>
-          <span className="text-xs text-slate-400 font-medium">Click any verse below to Project Live</span>
+          <span className="text-xs text-slate-400 font-medium">
+            Click any verse below to {state.isAutoLive ? 'Project Live' : 'Stage in Preview'}
+          </span>
         </div>
 
-        {/* Verses Grid */}
-        <div className="space-y-2">
+        {/* Loading State or Verses Grid */}
+        {isLoadingChapter ? (
+          <div className="flex flex-col items-center justify-center p-12 text-amber-400 gap-2">
+            <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
+            <span className="text-xs font-semibold text-slate-300">
+              Loading all verses in {selectedBook} Chapter {selectedChapter}...
+            </span>
+          </div>
+        ) : (
+          <div className="space-y-2">
           {chapterVerses.map(({ verse, text }) => {
             const isLive =
               state.isOnAir &&
@@ -165,12 +264,19 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
               state.activeVerse?.chapter === selectedChapter &&
               state.activeVerse?.verse === verse;
 
+            const isStaged =
+              state.stagedVerse?.book === selectedBook &&
+              state.stagedVerse?.chapter === selectedChapter &&
+              state.stagedVerse?.verse === verse;
+
             return (
               <div
                 key={verse}
                 className={`p-3 rounded-xl border transition-all flex items-start justify-between gap-3 group cursor-pointer ${
                   isLive
                     ? 'bg-emerald-950/40 border-emerald-500/60 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/30'
+                    : isStaged
+                    ? 'bg-amber-950/30 border-amber-500/50 ring-1 ring-amber-500/25'
                     : 'bg-slate-900/60 border-slate-800/80 hover:bg-slate-800/60 hover:border-slate-700'
                 }`}
                 onClick={() => handlePushVerseLive(verse, text)}
@@ -178,7 +284,11 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
                 <div className="flex items-start gap-2.5 flex-1">
                   <span
                     className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
-                      isLive ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-amber-400'
+                      isLive
+                        ? 'bg-emerald-500 text-slate-950'
+                        : isStaged
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-800 text-amber-400'
                     }`}
                   >
                     {verse}
@@ -193,6 +303,10 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
                     <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wider animate-pulse">
                       ● ON AIR
                     </span>
+                  ) : isStaged ? (
+                    <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                      🛡 STAGED
+                    </span>
                   ) : (
                     <button
                       onClick={(e) => {
@@ -202,7 +316,7 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
                       className="opacity-0 group-hover:opacity-100 flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] transition shadow"
                     >
                       <Play className="w-2.5 h-2.5 fill-current" />
-                      <span>Push Live</span>
+                      <span>{state.isAutoLive ? 'Push Live' : 'Stage Verse'}</span>
                     </button>
                   )}
                 </div>
@@ -210,6 +324,7 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );

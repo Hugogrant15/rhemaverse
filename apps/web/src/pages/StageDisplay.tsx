@@ -30,10 +30,10 @@ export const StageDisplay: React.FC = () => {
           <span
             className={`text-3xl font-mono font-black tracking-wider px-4 py-1 rounded-lg ${
               isExpired
-                ? 'bg-rose-600 text-white animate-pulse'
+                ? 'bg-red-700 text-white animate-pulse'
                 : isUrgent
-                ? 'bg-amber-600 text-white animate-bounce'
-                : 'bg-slate-900 border border-amber-500/40 text-amber-300'
+                ? 'bg-red-600 text-white animate-bounce'
+                : 'bg-slate-900 border border-red-500/50 text-red-400'
             }`}
           >
             {timeFormatted} {isExpired ? 'TIME UP' : 'REMAINING'}

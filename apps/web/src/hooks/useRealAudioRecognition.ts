@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { parseScriptureWithContext, detectTranslationSwitchIntent, ArmedContext } from '../utils/clientScriptureNlp';
+import { parseScriptureWithContext, detectTranslationSwitchIntent, detectRecallDirective, ArmedContext } from '../utils/clientScriptureNlp';
 import { whisperClient, WhisperProgress } from '../services/whisperClient';
 
 export type SpeechEnginePreference = 'auto' | 'cloud' | 'offline_ai';
@@ -18,6 +18,7 @@ interface AudioRecognitionOptions {
     relatedPassages?: string[];
   }) => void;
   onTranslationSwitchRequested?: (targetTranslation: string, rawText: string) => void;
+  onRecallRequested?: () => void;
   isContextEnabled?: boolean;
 }
 
@@ -25,6 +26,7 @@ export function useRealAudioRecognition({
   onTranscript,
   onScriptureDetected,
   onTranslationSwitchRequested,
+  onRecallRequested,
   isContextEnabled = false
 }: AudioRecognitionOptions) {
   const [isListening, setIsListening] = useState(false);
@@ -96,8 +98,26 @@ export function useRealAudioRecognition({
     animationFrameRef.current = requestAnimationFrame(updateVolume);
   }, []);
 
+  const onTranscriptRef = useRef(onTranscript);
+  const onScriptureDetectedRef = useRef(onScriptureDetected);
+  const onTranslationSwitchRequestedRef = useRef(onTranslationSwitchRequested);
+  const onRecallRequestedRef = useRef(onRecallRequested);
+
+  useEffect(() => {
+    onTranscriptRef.current = onTranscript;
+    onScriptureDetectedRef.current = onScriptureDetected;
+    onTranslationSwitchRequestedRef.current = onTranslationSwitchRequested;
+    onRecallRequestedRef.current = onRecallRequested;
+  });
+
   const handleSpeechText = useCallback((transcript: string, isFinal: boolean) => {
-    onTranscript(transcript.trim(), isFinal);
+    onTranscriptRef.current(transcript.trim(), isFinal);
+
+    // Check if pastor requested to recall/restore previously hidden scripture ("bring it back", "bring back that scripture", etc.)
+    if (onRecallRequestedRef.current && detectRecallDirective(transcript)) {
+      onRecallRequestedRef.current();
+      return;
+    }
 
     // Run client-side NLP with Stateful Armed Memory Buffer (10-12s TTL) and optional Thematic Context
     const { scripture, nextContext } = parseScriptureWithContext(transcript, armedContextRef.current, isContextEnabled);
@@ -106,7 +126,7 @@ export function useRealAudioRecognition({
     }
 
     if (scripture) {
-      onScriptureDetected({
+      onScriptureDetectedRef.current({
         book: scripture.book,
         chapter: scripture.chapter,
         verse: scripture.startVerse,
@@ -116,13 +136,13 @@ export function useRealAudioRecognition({
         themeTitle: scripture.themeTitle,
         relatedPassages: scripture.relatedPassages
       });
-    } else if (onTranslationSwitchRequested && isFinal) {
+    } else if (onTranslationSwitchRequestedRef.current && isFinal) {
       const requestedTranslation = detectTranslationSwitchIntent(transcript);
       if (requestedTranslation) {
-        onTranslationSwitchRequested(requestedTranslation, transcript);
+        onTranslationSwitchRequestedRef.current(requestedTranslation, transcript);
       }
     }
-  }, [onTranscript, onScriptureDetected, onTranslationSwitchRequested, isContextEnabled]);
+  }, [isContextEnabled]);
 
   // Start Offline Whisper Engine using currently active MediaStream and AudioContext
   const startOfflineWhisper = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {

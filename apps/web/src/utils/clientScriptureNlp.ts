@@ -341,3 +341,22 @@ export function detectTranslationSwitchIntent(rawText: string): string | null {
 
   return null;
 }
+
+export function detectRecallDirective(rawText: string): boolean {
+  const lower = rawText.toLowerCase();
+  const recallPatterns = [
+    /\bbring\s+it\s+back\b/i,
+    /\bbring\s+(?:that|the)\s+(?:scripture|verse|word)\s+back\b/i,
+    /\bbring\s+back\s+(?:it|that|the\s+scripture|the\s+verse|that\s+scripture|that\s+verse|the\s+word)\b/i,
+    /\bput\s+it\s+back\b/i,
+    /\bput\s+(?:that|the)\s+(?:scripture|verse)\s+back\b/i,
+    /\bput\s+back\s+(?:it|that|the\s+scripture|the\s+verse|that\s+scripture|that\s+verse)\b/i,
+    /\bgive\s+(?:me|us)\s+back\s+(?:that|the)?\s*(?:scripture|verse)?\b/i,
+    /\bshow\s+(?:that|the)?\s*(?:scripture|verse|it)\s+again\b/i,
+    /\bdisplay\s+(?:that|the)?\s*(?:scripture|verse|it)\s+again\b/i,
+    /\bproject\s+(?:that|the)?\s*(?:scripture|verse|it)\s+again\b/i,
+    /\blet(?:'s| us)?\s+see\s+(?:it|that verse|that scripture)\s+again\b/i,
+    /\bback\s+to\s+that\s+(?:verse|scripture)\b/i
+  ];
+  return recallPatterns.some((pattern) => pattern.test(lower));
+}

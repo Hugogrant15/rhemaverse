@@ -1,11 +1,11 @@
 export interface AnnouncementItem {
   id: string;
-  category: 'SERVICE' | 'SPECIAL EVENT' | 'PARTNERSHIP & GIVING' | 'FOUNDATION SCHOOL' | 'PRAYER' | 'CELL MINISTRY' | 'YOUTH';
-  title: string;
+  category?: string;
+  title?: string;
   subtitle?: string;
-  dateTime: string;
-  venue: string;
-  details: string[];
+  dateTime?: string;
+  venue?: string;
+  details?: string[];
   ctaOrContact?: string;
   givingDetails?: {
     bankName: string;
@@ -23,7 +23,7 @@ export const SAMPLE_ANNOUNCEMENTS: AnnouncementItem[] = [
     category: 'SERVICE',
     title: 'MIDWEEK COMMUNION SERVICE',
     subtitle: 'Word, Fellowship & Sacred Communion',
-    dateTime: 'Wednesday · 6:00 PM (GMT+1)',
+    dateTime: 'WEDNESDAY 26TH OCTOBER 2026, 6:00PM (GMT+1)',
     venue: 'Main Auditorium & Live Online Stream',
     details: [
       'Communion elements will be served in all sanctuaries',

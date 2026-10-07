@@ -133,7 +133,7 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
             <div className="aspect-video bg-black rounded-xl border border-slate-800 overflow-hidden relative flex flex-col justify-between p-3 text-amber-300 shadow-xl">
               <div className="flex items-center justify-between border-b border-amber-500/30 pb-1 text-[9px] font-bold">
                 <span className="text-white">STAGE PROMPTER</span>
-                <span className="font-mono text-amber-400">{timerStr} {timerRunning ? '▶' : '⏸'}</span>
+                <span className="font-mono text-red-500 font-bold">{timerStr} {timerRunning ? '▶' : '⏸'}</span>
               </div>
 
               {stageMessage ? (

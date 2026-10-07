@@ -77,12 +77,50 @@ export const BIBLE_METADATA: BookMetadata[] = [
   { name: 'Revelation', testament: 'NT', category: 'Prophecy', chapters: 22 }
 ];
 
-export function getBookChaptersCount(bookName: string): number {
-  const found = BIBLE_METADATA.find(b => b.name.toLowerCase() === bookName.toLowerCase());
-  return found ? found.chapters : 50;
+export const CANONICAL_BIBLE_BOOKS = [
+  'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
+  'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel',
+  '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra',
+  'Nehemiah', 'Esther', 'Job', 'Psalms', 'Proverbs',
+  'Ecclesiastes', 'Song of Solomon', 'Isaiah', 'Jeremiah', 'Lamentations',
+  'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos',
+  'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk',
+  'Zephaniah', 'Haggai', 'Zechariah', 'Malachi',
+  'Matthew', 'Mark', 'Luke', 'John', 'Acts',
+  'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians',
+  'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians', '1 Timothy',
+  '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James',
+  '1 Peter', '2 Peter', '1 John', '2 John', '3 John',
+  'Jude', 'Revelation'
+] as const;
+
+export type CanonicalBibleBook = typeof CANONICAL_BIBLE_BOOKS[number];
+
+export function isCanonicalBibleBook(name: unknown): name is CanonicalBibleBook {
+  if (typeof name !== 'string') return false;
+  const clean = name.trim().toLowerCase();
+  if (clean === 'psalm') return true;
+  return CANONICAL_BIBLE_BOOKS.some(b => b.toLowerCase() === clean);
 }
 
-export function getBookNumber(bookName: string): number {
-  const index = BIBLE_METADATA.findIndex(b => b.name.toLowerCase() === bookName.toLowerCase());
-  return index >= 0 ? index + 1 : 1;
+export function normalizeBibleBook(name: string): CanonicalBibleBook | null {
+  if (!name || typeof name !== 'string') return null;
+  const clean = name.trim().toLowerCase();
+  if (clean === 'psalm' || clean === 'psalms') return 'Psalms';
+  const found = CANONICAL_BIBLE_BOOKS.find(b => b.toLowerCase() === clean);
+  return found || null;
+}
+
+export function getBookChaptersCount(bookName: string): number {
+  const norm = normalizeBibleBook(bookName);
+  if (!norm) return 0;
+  const found = BIBLE_METADATA.find(b => b.name === norm);
+  return found ? found.chapters : 0;
+}
+
+export function getBookNumber(bookName: string): number | null {
+  const norm = normalizeBibleBook(bookName);
+  if (!norm) return null;
+  const index = BIBLE_METADATA.findIndex(b => b.name === norm);
+  return index >= 0 ? index + 1 : null;
 }

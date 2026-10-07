@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { Search, Check, ChevronDown, ChevronUp, Clock, Play, Pause, RotateCcw, AlertTriangle, Send, History, Sparkles, X, Plus } from 'lucide-react';
+import { Search, Check, ChevronDown, ChevronUp, Clock, Play, Pause, RotateCcw, AlertTriangle, Send, History, Sparkles, X, Plus, Tv, Layers, Target, Keyboard } from 'lucide-react';
 import { SAMPLE_TEMPLATES, SlideTemplate, VerseItem } from '../data/sampleData';
 import { StudioState } from '../stores/studioStore';
+import { TargetGivingShelf } from './TargetGivingShelf';
 
 interface TemplateShelfProps {
   state: StudioState;
   updateState: (updater: Partial<StudioState> | ((prev: StudioState) => StudioState)) => void;
+  onOpenHotkeys?: () => void;
 }
 
-type ShelfTab = 'Templates' | 'Timer' | 'Stage Messages' | 'Quick Recall';
+type ShelfTab = 'Templates' | 'Target Giving' | 'Timer' | 'Stage Messages' | 'Quick Recall';
 
-const CORE_TABS: ShelfTab[] = ['Templates', 'Timer', 'Stage Messages', 'Quick Recall'];
+const CORE_TABS: ShelfTab[] = ['Templates', 'Target Giving', 'Timer', 'Stage Messages', 'Quick Recall'];
 
 const TIMER_PRESETS = [
   { label: '5 Min (Pre-Service)', seconds: 300 },
@@ -29,11 +31,22 @@ const STAGE_MESSAGE_PRESETS = [
   'Altar Call Ready'
 ];
 
-export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState }) => {
+export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState, onOpenHotkeys }) => {
   const [activeTab, setActiveTab] = useState<ShelfTab>('Templates');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [customStageMsg, setCustomStageMsg] = useState('');
+  const [customMinutes, setCustomMinutes] = useState('35');
+  const [customPresets, setCustomPresets] = useState<Array<{ label: string; seconds: number }>>(() => {
+    try {
+      const saved = localStorage.getItem('rv_custom_timer_presets');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return TIMER_PRESETS;
+  });
 
   const selectTemplate = (template: SlideTemplate) => {
     updateState({
@@ -53,6 +66,23 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
   // Timer controls
   const handleSetTimer = (secs: number) => {
     updateState({ timerSeconds: secs, timerRunning: true });
+  };
+
+  const handleAddCustomPreset = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const mins = parseInt(customMinutes, 10);
+    if (isNaN(mins) || mins <= 0) return;
+    const totalSecs = mins * 60;
+    const newPreset = { label: `${mins} Min (Custom)`, seconds: totalSecs };
+    setCustomPresets((prev) => {
+      if (prev.some((p) => p.seconds === totalSecs)) return prev;
+      const updated = [...prev, newPreset].sort((a, b) => a.seconds - b.seconds);
+      try {
+        localStorage.setItem('rv_custom_timer_presets', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    handleSetTimer(totalSecs);
   };
 
   const handleToggleTimer = () => {
@@ -88,6 +118,39 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
     });
   };
 
+  // Timer projection controls
+  const isTimerLive = Boolean(state.activeVerse?.isTimer && state.isOnAir);
+  const isTimerFullscreen = Boolean(isTimerLive && state.displayMode === 'full');
+  const isTimerRibbon = Boolean(isTimerLive && state.displayMode === 'lower-third');
+
+  const handleProjectTimer = (mode: 'full' | 'lower-third') => {
+    const timerVerse: VerseItem = {
+      id: 'timer-live-countdown',
+      book: 'TIMER',
+      chapter: 0,
+      verse: 0,
+      translation: 'LIVE',
+      text: 'SERVICE STARTS IN',
+      isTimer: true,
+      timerTitle: mode === 'full' ? 'SERVICE STARTS IN' : 'SERVICE COUNTDOWN',
+    };
+    updateState({
+      activeVerse: timerVerse,
+      displayMode: mode,
+      isOnAir: true,
+      isTextCleared: false,
+      isBlackout: false,
+      timerRunning: true,
+    });
+  };
+
+  const handleStopProjectTimer = () => {
+    updateState({
+      isOnAir: false,
+      activeVerse: undefined,
+    });
+  };
+
   const timerMins = Math.floor(state.timerSeconds / 60);
   const timerSecs = state.timerSeconds % 60;
   const timeFormatted = `${timerMins.toString().padStart(2, '0')}:${timerSecs.toString().padStart(2, '0')}`;
@@ -117,10 +180,14 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
                 }`}
               >
                 {tab === 'Templates' && <Sparkles className="w-3.5 h-3.5" />}
+                {tab === 'Target Giving' && <Target className="w-3.5 h-3.5" />}
                 {tab === 'Timer' && <Clock className="w-3.5 h-3.5" />}
                 {tab === 'Stage Messages' && <AlertTriangle className="w-3.5 h-3.5" />}
                 {tab === 'Quick Recall' && <History className="w-3.5 h-3.5" />}
                 <span>{tab}</span>
+                {tab === 'Target Giving' && state.activeVerse?.isPledgeTracker && state.isOnAir && (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                )}
                 {tab === 'Quick Recall' && state.quickRecallList?.length > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-mono">
                     {state.quickRecallList.length}
@@ -146,6 +213,19 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
                 className="w-56 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-md pl-7 pr-2 py-0.5 text-[11px] text-slate-800 dark:text-slate-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500"
               />
             </div>
+          )}
+
+          {/* Keyboard Hotkeys Reference Button */}
+          {onOpenHotkeys && (
+            <button
+              onClick={onOpenHotkeys}
+              className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 px-2 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-sm"
+              title="Show Studio Keyboard Hotkeys (Space, Esc, C, 1-6)"
+            >
+              <Keyboard className="w-3.5 h-3.5 text-amber-500" />
+              <span className="hidden md:inline">Hotkeys [Space, Esc, C, 1-6]</span>
+              <span className="md:hidden">Hotkeys</span>
+            </button>
           )}
 
           {/* 1-Click Collapse / Expand Toggle */}
@@ -236,75 +316,162 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
             </div>
           )}
 
+          {/* TAB: LIVE TARGET GIVING & PLEDGE TRACKER */}
+          {activeTab === 'Target Giving' && (
+            <TargetGivingShelf state={state} updateState={updateState} />
+          )}
+
           {/* TAB 2: LIVE TIMER CONTROLLER */}
           {activeTab === 'Timer' && (
-            <div className="flex-1 flex items-center justify-between gap-6 px-4">
-              {/* Left: Active Timer Clock */}
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 flex items-center gap-3">
-                  <Clock className="w-6 h-6 text-amber-500 animate-pulse" />
+            <div className="flex-1 flex items-center justify-between gap-4 px-4 overflow-x-auto scrollbar-none">
+              {/* 1. Left: Active Timer Clock & Controls */}
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="p-2.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center gap-2.5">
+                  <Clock className="w-5 h-5 text-red-500 animate-pulse shrink-0" />
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">
+                    <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">
                       Stage & Projector Countdown
                     </span>
-                    <span className="text-3xl font-mono font-black text-amber-400 tracking-wider">
+                    <span className="text-2xl font-mono font-black text-red-500 tracking-wider">
                       {timeFormatted}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={handleToggleTimer}
-                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition ${
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs shadow-md transition ${
                       state.timerRunning
                         ? 'bg-amber-600 hover:bg-amber-500 text-white'
                         : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                     }`}
                   >
                     {state.timerRunning ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                    <span>{state.timerRunning ? 'Pause Timer' : 'Start Timer'}</span>
+                    <span>{state.timerRunning ? 'Pause' : 'Start'}</span>
                   </button>
 
                   <button
                     onClick={handleResetTimer}
-                    className="p-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition"
+                    className="p-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition"
                     title="Reset to 5:00"
                   >
-                    <RotateCcw className="w-4 h-4" />
+                    <RotateCcw className="w-3.5 h-3.5" />
                   </button>
 
                   <button
                     onClick={() => handleAddMinutes(1)}
-                    className="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 transition"
+                    className="px-2 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 transition"
                   >
-                    +1 Min
+                    +1M
                   </button>
                   <button
                     onClick={() => handleAddMinutes(5)}
-                    className="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 transition"
+                    className="px-2 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 transition"
                   >
-                    +5 Min
+                    +5M
                   </button>
                 </div>
               </div>
 
-              {/* Right: Quick Timer Presets */}
-              <div className="flex flex-col gap-1.5">
+              {/* 2. Center: PROJECT TO SCREEN (FULLSCREEN & LOWER THIRD RIBBON) */}
+              <div className="flex flex-col gap-1 border-x border-slate-300 dark:border-slate-800/80 px-4 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Project to Screen:
+                  </span>
+                  {isTimerLive && (
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-500/20 text-rose-500 border border-rose-500/40 animate-pulse">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                      ON AIR ({isTimerFullscreen ? 'FULL' : 'L3 RIBBON'})
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleProjectTimer('full')}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition shadow-sm ${
+                      isTimerFullscreen
+                        ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-400 font-black'
+                        : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    }`}
+                    title="Project massive full-screen countdown clock to Main Projector / Cinema screens"
+                  >
+                    <Tv className="w-3.5 h-3.5" />
+                    <span>Project Fullscreen</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleProjectTimer('lower-third')}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition shadow-sm ${
+                      isTimerRibbon
+                        ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-400 font-black'
+                        : 'bg-sky-600 hover:bg-sky-500 text-white'
+                    }`}
+                    title="Project countdown ribbon overlay across Lower-Third (vMix / Live Stream / OBS)"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Project Ribbon (L3)</span>
+                  </button>
+
+                  {isTimerLive && (
+                    <button
+                      onClick={handleStopProjectTimer}
+                      className="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/40 text-xs font-bold transition"
+                      title="Clear timer from live screens"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Right: Quick Timer Presets & Custom Countdown */}
+              <div className="flex flex-col gap-1 shrink-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Instant Presets:
                 </span>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {TIMER_PRESETS.map((p) => (
+                <div className="flex items-center gap-1.5 flex-wrap max-w-sm">
+                  {customPresets.map((p) => (
                     <button
                       key={p.label}
                       onClick={() => handleSetTimer(p.seconds)}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold transition"
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                        state.timerSeconds === p.seconds
+                          ? 'bg-red-600 text-white font-bold ring-1 ring-red-400 shadow-sm'
+                          : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200'
+                      }`}
                     >
                       {p.label}
                     </button>
                   ))}
                 </div>
+
+                {/* Custom Countdown Form (e.g. 35 mins) */}
+                <form onSubmit={handleAddCustomPreset} className="flex items-center gap-1.5 pt-0.5">
+                  <div className="flex items-center rounded-lg bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5">
+                    <input
+                      type="number"
+                      min="1"
+                      max="360"
+                      value={customMinutes}
+                      onChange={(e) => setCustomMinutes(e.target.value)}
+                      placeholder="e.g. 35"
+                      className="w-12 bg-transparent text-xs font-mono font-bold text-slate-900 dark:text-slate-100 outline-none"
+                    />
+                    <span className="text-[9px] text-slate-500 font-bold uppercase ml-0.5">mins</span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer"
+                    title="Set countdown and add as instant preset button"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Set {customMinutes || '35'}M</span>
+                  </button>
+                </form>
               </div>
             </div>
           )}

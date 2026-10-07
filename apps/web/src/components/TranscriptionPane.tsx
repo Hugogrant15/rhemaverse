@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { ArrowDown, Trash2 } from 'lucide-react';
 import { INITIAL_TRANSCRIPT } from '../data/sampleData';
+import { confirmDestructiveAction } from '../utils/alerts';
 
 interface TranscriptionPaneProps {
   liveSegments?: Array<{ id: string; timestamp: string; text: string }>;
@@ -13,8 +14,15 @@ export const TranscriptionPane: React.FC<TranscriptionPaneProps> = ({ liveSegmen
 
   const allSegments = [...liveSegments, ...staticSegments];
 
-  const clearSegments = () => {
-    setStaticSegments([]);
+  const clearSegments = async () => {
+    const confirmed = await confirmDestructiveAction({
+      title: 'Clear Speech Transcripts?',
+      text: 'This will clear all captured speech transcript segments from this session view.',
+      confirmButtonText: 'Yes, Clear Log'
+    });
+    if (confirmed) {
+      setStaticSegments([]);
+    }
   };
 
   return (

@@ -1,10 +1,58 @@
 import { AnnouncementItem } from './sampleAnnouncements';
+export type { AnnouncementItem };
+
+export interface GivingAccount {
+  id: string;
+  purpose: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  bankName2?: string;
+  accountNumber2?: string;
+  accountName2?: string;
+}
+
+export interface PledgeEntry {
+  id: string;
+  amount: number;
+  donorName?: string;
+  timestamp: number;
+  timeFormatted: string;
+}
+
+export interface PledgeCampaign {
+  id: string;
+  title: string;
+  targetAmount: number;
+  currency: string;
+  mode: 'countdown' | 'progress'; // 'countdown' = balance to zero, 'progress' = raised towards target
+  pledges: PledgeEntry[];
+}
+
+export const DEFAULT_PLEDGE_CAMPAIGN: PledgeCampaign = {
+  id: 'campaign-1',
+  title: 'CHURCH BUILDING & EXPANSION SEED',
+  targetAmount: 300000000,
+  currency: '₦',
+  mode: 'countdown',
+  pledges: [
+    { id: 'p-1', amount: 50000000, donorName: 'Anonymous Partner', timestamp: Date.now() - 120000, timeFormatted: '10:15 AM' },
+    { id: 'p-2', amount: 20000000, donorName: 'Elder Okon', timestamp: Date.now() - 90000, timeFormatted: '10:18 AM' },
+    { id: 'p-3', amount: 10000000, donorName: 'Deaconess Grace', timestamp: Date.now() - 60000, timeFormatted: '10:20 AM' },
+  ]
+};
 
 export interface VerseItem {
   isAnnouncement?: boolean;
   announcement?: AnnouncementItem;
+  isGiving?: boolean;
+  givingAccount?: GivingAccount;
   isSong?: boolean;
   songLines?: string[];
+  isTimer?: boolean;
+  timerTitle?: string;
+  isPledgeTracker?: boolean;
+  pledgeCampaign?: PledgeCampaign;
   id: string;
   book: string;
   chapter: number;

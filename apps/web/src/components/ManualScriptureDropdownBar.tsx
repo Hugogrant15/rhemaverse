@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Play, Eye, BookOpen } from 'lucide-react';
-import { BIBLE_METADATA, getBookChaptersCount } from '../data/bibleMetadata';
-import { fetchScripturePassage } from '../services/bibleService';
+import { BIBLE_METADATA, getBookChaptersCount, CanonicalBibleBook, normalizeBibleBook } from '../data/bibleMetadata';
+import { fetchScripturePassage, getChapterVersesCount } from '../services/bibleService';
 import { StudioState } from '../stores/studioStore';
 
 interface ManualScriptureDropdownBarProps {
@@ -19,24 +19,83 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
   onShowToast,
   isCompact = false
 }) => {
-  const [selectedBook, setSelectedBook] = useState<string>(state.activeVerse?.book || 'Joshua');
-  const [selectedChapter, setSelectedChapter] = useState<number>(state.activeVerse?.chapter || 24);
-  const [selectedVerse, setSelectedVerse] = useState<number>(state.activeVerse?.verse || 15);
-  const [selectedTranslation, setSelectedTranslation] = useState<string>(state.selectedTranslation || 'NIV');
+  const selectedBook: CanonicalBibleBook = state.bibleNavigation?.book || 'Genesis';
+  const selectedChapter = state.bibleNavigation?.chapter || 1;
+  const selectedVerse = state.bibleNavigation?.verse || 1;
+  const selectedTranslation = state.bibleNavigation?.translation || state.selectedTranslation || 'KJV';
+
+  const [maxVerses, setMaxVerses] = useState<number>(6);
   const [isLoading, setIsLoading] = useState(false);
 
-  const maxChapters = getBookChaptersCount(selectedBook);
+  // Dynamically calculate accurate verse count for chosen book & chapter
+  useEffect(() => {
+    let isCancelled = false;
+    getChapterVersesCount(selectedBook, selectedChapter).then(cnt => {
+      if (!isCancelled && cnt > 0) {
+        setMaxVerses(cnt);
+        if (selectedVerse > cnt) {
+          updateState((prev) => ({
+            ...prev,
+            bibleNavigation: {
+              ...prev.bibleNavigation,
+              verse: 1
+            }
+          }));
+        }
+      }
+    });
+    return () => { isCancelled = true; };
+  }, [selectedBook, selectedChapter]);
+
+  const maxChapters = getBookChaptersCount(selectedBook) || 1;
   const chapterOptions = Array.from({ length: maxChapters }, (_, i) => i + 1);
+  const verseOptions = Array.from({ length: maxVerses }, (_, i) => i + 1);
 
-  // Common maximum verses per chapter (can enter up to 80, or custom)
-  const verseOptions = Array.from({ length: 60 }, (_, i) => i + 1);
+  const handleBookChange = (newBookRaw: string) => {
+    const normBook = normalizeBibleBook(newBookRaw) || 'Genesis';
+    const newMaxCh = getBookChaptersCount(normBook) || 1;
+    const newCh = selectedChapter > newMaxCh ? 1 : selectedChapter;
+    updateState((prev) => ({
+      ...prev,
+      bibleNavigation: {
+        ...prev.bibleNavigation,
+        book: normBook,
+        chapter: newCh,
+        verse: 1
+      }
+    }));
+  };
 
-  const handleBookChange = (newBook: string) => {
-    setSelectedBook(newBook);
-    const newMaxCh = getBookChaptersCount(newBook);
-    if (selectedChapter > newMaxCh) {
-      setSelectedChapter(1);
-    }
+  const handleChapterChange = (newCh: number) => {
+    updateState((prev) => ({
+      ...prev,
+      bibleNavigation: {
+        ...prev.bibleNavigation,
+        chapter: newCh,
+        verse: 1
+      }
+    }));
+  };
+
+  const handleVerseChange = (newV: number) => {
+    updateState((prev) => ({
+      ...prev,
+      bibleNavigation: {
+        ...prev.bibleNavigation,
+        verse: newV
+      }
+    }));
+  };
+
+  const handleTranslationChange = (newTr: string) => {
+    updateState((prev) => ({
+      ...prev,
+      selectedTranslation: newTr,
+      bibleNavigation: {
+        ...prev.bibleNavigation,
+        translation: newTr
+      }
+    }));
   };
 
   const executeSelection = async (goLive: boolean) => {
@@ -49,8 +108,8 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         selectedTranslation
       );
 
-      if (result.source === 'not_found') {
-        onShowToast?.(`⚠️ ${result.text}`);
+      if (result.source === 'not_found' || !result.text) {
+        onShowToast?.(`⚠️ ${result.error || `Verse ${selectedVerse} not found in ${selectedBook} Chapter ${selectedChapter}`}`);
         return;
       }
 
@@ -65,21 +124,57 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
       };
 
       if (goLive) {
-        updateState({
-          activeVerse: verifiedVerse,
-          selectedTranslation,
-          isOnAir: true,
-          isTextCleared: false,
-          isBlackout: false,
-          detectedAlert: { verse: `${selectedBook} ${selectedChapter}:${selectedVerse}`, confidence: 100 }
-        });
-        onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${selectedVerse} (${selectedTranslation})`);
+        if (!state.isAutoLive) {
+          // Supervised Mode: Stage safely into Preview Deck, do not project automatically!
+          updateState((prev) => ({
+            ...prev,
+            stagedVerse: verifiedVerse,
+            selectedTranslation,
+            bibleNavigation: {
+              ...prev.bibleNavigation,
+              book: selectedBook,
+              chapter: selectedChapter,
+              verse: selectedVerse,
+              translation: selectedTranslation
+            }
+          }));
+          onShowToast?.(`🛡 STAGED: ${selectedBook} ${selectedChapter}:${selectedVerse} (${selectedTranslation}) · Click Accept or Press Space to Project`);
+        } else {
+          // Auto-live Mode: Goes immediately to active projection
+          updateState((prev) => ({
+            ...prev,
+            activeVerse: verifiedVerse,
+            stagedVerse: null,
+            selectedTranslation,
+            bibleNavigation: {
+              ...prev.bibleNavigation,
+              book: selectedBook,
+              chapter: selectedChapter,
+              verse: selectedVerse,
+              translation: selectedTranslation
+            },
+            isOnAir: true,
+            isTextCleared: false,
+            isBlackout: false,
+            detectedAlert: null
+          }));
+          onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${selectedVerse} (${selectedTranslation})`);
+        }
       } else {
-        updateState({
-          activeVerse: verifiedVerse,
-          selectedTranslation
-        });
-        onShowToast?.(`👁 Previewing ${selectedBook} ${selectedChapter}:${selectedVerse}`);
+        // Preview button: Stages it safely without projecting
+        updateState((prev) => ({
+          ...prev,
+          stagedVerse: verifiedVerse,
+          selectedTranslation,
+          bibleNavigation: {
+            ...prev.bibleNavigation,
+            book: selectedBook,
+            chapter: selectedChapter,
+            verse: selectedVerse,
+            translation: selectedTranslation
+          }
+        }));
+        onShowToast?.(`👁 STAGED IN PREVIEW: ${selectedBook} ${selectedChapter}:${selectedVerse}`);
       }
     } catch (err) {
       console.error(err);
@@ -127,7 +222,7 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         <span className="text-[10px] text-slate-400 font-mono">Ch.</span>
         <select
           value={selectedChapter}
-          onChange={(e) => setSelectedChapter(Number(e.target.value))}
+          onChange={(e) => handleChapterChange(Number(e.target.value))}
           className="bg-slate-900 border border-slate-700/80 rounded px-1.5 py-1 text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
         >
           {chapterOptions.map(ch => (
@@ -143,7 +238,7 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         <span className="text-[10px] text-slate-400 font-mono">V.</span>
         <select
           value={selectedVerse}
-          onChange={(e) => setSelectedVerse(Number(e.target.value))}
+          onChange={(e) => handleVerseChange(Number(e.target.value))}
           className="bg-slate-900 border border-slate-700/80 rounded px-1.5 py-1 text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
         >
           {verseOptions.map(v => (
@@ -157,7 +252,7 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
       {/* 4. Translation Dropdown */}
       <select
         value={selectedTranslation}
-        onChange={(e) => setSelectedTranslation(e.target.value)}
+        onChange={(e) => handleTranslationChange(e.target.value)}
         className="bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-amber-300 font-bold focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
       >
         {TRANSLATIONS.map(tr => (
@@ -183,10 +278,10 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
           onClick={() => executeSelection(true)}
           disabled={isLoading}
           className="flex items-center gap-1 px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition shadow-md"
-          title="Push this scripture live to the auditorium projector"
+          title={state.isAutoLive ? "Push this scripture live to the auditorium projector" : "Stage this scripture safely in preview"}
         >
           <Play className="w-3 h-3 fill-current" />
-          <span>Push Live</span>
+          <span>{state.isAutoLive ? 'Push Live' : 'Stage Verse'}</span>
         </button>
       </div>
     </div>

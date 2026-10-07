@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, X, Mic, Volume2, Globe, Sliders, RotateCcw, Check, Sparkles, Tv } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
+import { confirmDestructiveAction } from '../utils/alerts';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -52,8 +53,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setTimeout(() => setHasCleared(false), 2500);
   };
 
-  const handleResetFactory = () => {
-    if (window.confirm('Reset all RhemaVerse studio settings and state to factory defaults?')) {
+  const handleResetFactory = async () => {
+    const confirmed = await confirmDestructiveAction({
+      title: 'Factory Reset RhemaVerse?',
+      text: 'This will reset all studio settings, cache, and lineup state back to initial defaults.',
+      confirmButtonText: 'Yes, Factory Reset'
+    });
+    if (confirmed) {
       localStorage.removeItem('rhemaverse_state');
       localStorage.removeItem('rv_bible_cache_v3_');
       window.location.reload();

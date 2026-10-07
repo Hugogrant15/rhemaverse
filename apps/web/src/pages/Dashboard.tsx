@@ -6,7 +6,7 @@ import { SettingsModal } from '../components/SettingsModal';
 import { NetworkCastModal } from '../components/NetworkCastModal';
 import { MultiViewMatrixModal } from '../components/MultiViewMatrixModal';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from '../components/Header';
 import { LeftDock } from '../components/LeftDock';
 import { TranscriptionPane } from '../components/TranscriptionPane';
@@ -14,13 +14,18 @@ import { EnginePane } from '../components/EnginePane';
 import { LiveOutputPane } from '../components/LiveOutputPane';
 import { TemplateShelf } from '../components/TemplateShelf';
 import { useStudioState } from '../stores/studioStore';
-import { useRealAudioRecognition } from '../hooks/useRealAudioRecognition';
+import { useRealAudioRecognition, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
 import { useBroadcastHotkeys } from '../hooks/useBroadcastHotkeys';
 import { fetchScripturePassage } from '../services/bibleService';
+import { normalizeBibleBook } from '../data/bibleMetadata';
 import { Keyboard, Zap } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
   const { state, updateState } = useStudioState();
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const activeEngineRef = useRef<ActiveSpeechEngine>('cloud');
+
   const [liveSegments, setLiveSegments] = useState<Array<{ id: string; timestamp: string; text: string }>>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showHotkeysModal, setShowHotkeysModal] = useState(false);
@@ -37,7 +42,7 @@ export const Dashboard: React.FC = () => {
 
 
   const handleTranscript = (text: string, isFinal: boolean) => {
-    updateState({ hearingText: text });
+    updateState((prev) => ({ ...prev, hearingText: text }));
 
     if (isFinal) {
       const now = new Date();
@@ -51,27 +56,34 @@ export const Dashboard: React.FC = () => {
 
   
   const handleTranslationSwitch = async (targetTranslation: string, source: 'voice' | 'manual' = 'manual') => {
+    const currentState = stateRef.current;
     // Only switch if activeVerse is a scripture
-    if (!state.activeVerse || state.activeVerse.isSong || state.activeVerse.isAnnouncement) {
-      updateState({ selectedTranslation: targetTranslation });
+    if (!currentState.activeVerse || currentState.activeVerse.isSong || currentState.activeVerse.isAnnouncement) {
+      updateState((prev) => ({ ...prev, selectedTranslation: targetTranslation }));
       showToast(`📖 Translation default set to ${targetTranslation}`);
       return;
     }
 
-    const { book, chapter, verse } = state.activeVerse;
+    const { book, chapter, verse } = currentState.activeVerse;
     showToast(`⚡ SWAPPING TO ${targetTranslation} (${source === 'voice' ? 'Voice Directive' : '1-Tap'})...`);
 
     const result = await fetchScripturePassage(book, chapter, verse, targetTranslation);
     
-    updateState({
+    if (result.source === 'not_found' || !result.text) {
+      showToast(`⚠️ Translation ${targetTranslation} unavailable for ${book} ${chapter}:${verse}`);
+      return;
+    }
+
+    updateState((prev) => ({
+      ...prev,
       selectedTranslation: targetTranslation,
-      activeVerse: {
-        ...state.activeVerse,
+      activeVerse: prev.activeVerse ? {
+        ...prev.activeVerse,
         id: `${book}-${chapter}-${verse}-${targetTranslation}`.toLowerCase(),
         translation: targetTranslation,
         text: result.text
-      }
-    });
+      } : prev.activeVerse
+    }));
 
     showToast(`⚡ LIVE: ${book} ${chapter}:${verse} (${targetTranslation})`);
   };
@@ -94,34 +106,58 @@ export const Dashboard: React.FC = () => {
     themeTitle?: string;
     relatedPassages?: string[];
   }) => {
-    const activeTranslation = detected.translation || state.selectedTranslation;
-    if (detected.translation) {
-      updateState({ selectedTranslation: detected.translation });
+    const canonicalBook = normalizeBibleBook(detected.book);
+    if (!canonicalBook) {
+      console.warn(`Ignoring non-canonical scripture detection: ${detected.book}`);
+      return;
     }
 
-    const verseKey = `${detected.book} ${detected.chapter}:${detected.verse}`;
+    const currentState = stateRef.current;
+    const activeTranslation = detected.translation || currentState.selectedTranslation;
+    if (detected.translation) {
+      const explicitTr = detected.translation;
+      updateState((prev) => ({ ...prev, selectedTranslation: explicitTr }));
+    }
+
+    const verseKey = `${canonicalBook} ${detected.chapter}:${detected.verse}`;
     const alertLabel = detected.isThematic
       ? `${verseKey} (${activeTranslation}) · [Topic: ${detected.themeTitle}]`
       : `${verseKey} (${activeTranslation})`;
 
-    updateState({
-      detectedAlert: { verse: alertLabel, confidence: detected.isThematic ? 96 : 99 },
+    const channel: 'whisper_ai' | 'cloud_voice_ai' =
+      activeEngineRef.current === 'offline_ai' ? 'whisper_ai' : 'cloud_voice_ai';
+
+    updateState((prev) => ({
+      ...prev,
+      detectedAlert: {
+        id: String(Date.now()),
+        channel,
+        verse: alertLabel,
+        confidence: detected.isThematic ? 96 : 99,
+        timestamp: Date.now()
+      },
       detectedTopic: detected.isThematic ? {
         topic: detected.themeTitle || 'Sermon Theme',
         primaryVerse: `${verseKey} (${activeTranslation})`,
         relatedVerses: detected.relatedPassages || []
-      } : state.detectedTopic
-    });
+      } : prev.detectedTopic
+    }));
     setTimeout(() => {
       updateState((prev) => ({ ...prev, detectedAlert: null }));
     }, 6000);
 
     // Fetch verified scripture text from offline library / cache / cloud
-    const result = await fetchScripturePassage(detected.book, detected.chapter, detected.verse, activeTranslation);
+    const result = await fetchScripturePassage(canonicalBook, detected.chapter, detected.verse, activeTranslation);
+
+    if (result.source === 'not_found' || !result.text) {
+      console.warn(`[RhemaVerse] Scripture citation not found: ${verseKey}`);
+      showToast(`⚠️ Citation Not Found: ${result.error || verseKey}`);
+      return;
+    }
 
     const verifiedVerse = {
-      id: `${detected.book}-${detected.chapter}-${detected.verse}-${activeTranslation}`.toLowerCase(),
-      book: detected.book,
+      id: `${canonicalBook}-${detected.chapter}-${detected.verse}-${activeTranslation}`.toLowerCase(),
+      book: canonicalBook,
       chapter: detected.chapter,
       verse: detected.verse,
       translation: activeTranslation,
@@ -129,15 +165,25 @@ export const Dashboard: React.FC = () => {
       text: result.text
     };
 
-    if (state.isAutoLive) {
+    // Evaluate live Auto-Live flag from stateRef (avoids stale closures from initial render)
+    const isAutoLive = Boolean(stateRef.current.isAutoLive);
+
+    if (isAutoLive) {
       // Hands-free Mode: Pushes directly to live projection
-      updateState({
+      updateState((prev) => ({
+        ...prev,
         activeVerse: verifiedVerse,
+        bibleNavigation: {
+          book: canonicalBook,
+          chapter: detected.chapter,
+          verse: detected.verse,
+          translation: activeTranslation
+        },
         stagedVerse: null,
         isOnAir: true,
         isTextCleared: false,
         isBlackout: false
-      });
+      }));
       if (detected.isThematic) {
         showToast(`✦ THEME AUTO-LIVE: "${detected.themeTitle}" ➔ ${verseKey} (${activeTranslation})`);
       } else {
@@ -145,9 +191,16 @@ export const Dashboard: React.FC = () => {
       }
     } else {
       // Supervised Mode (DEFAULT): Safe staging in Preview Deck. Live screen DOES NOT CHANGE until operator accepts!
-      updateState({
-        stagedVerse: verifiedVerse
-      });
+      updateState((prev) => ({
+        ...prev,
+        stagedVerse: verifiedVerse,
+        bibleNavigation: {
+          book: canonicalBook,
+          chapter: detected.chapter,
+          verse: detected.verse,
+          translation: activeTranslation
+        }
+      }));
       if (detected.isThematic) {
         showToast(`✦ THEME STAGED: "${detected.themeTitle}" ➔ ${verseKey} · Click Accept to Project`);
       } else {
@@ -174,8 +227,28 @@ export const Dashboard: React.FC = () => {
     onTranscript: handleTranscript,
     onScriptureDetected: handleScriptureDetected,
     onTranslationSwitchRequested: (targetTr) => handleTranslationSwitch(targetTr, 'voice'),
+    onRecallRequested: () => {
+      updateState((prev) => {
+        if (prev.activeVerse) {
+          return { ...prev, isTextCleared: false, isBlackout: false, isOnAir: true };
+        } else if (prev.quickRecallList && prev.quickRecallList.length > 0) {
+          return { ...prev, activeVerse: prev.quickRecallList[0], isTextCleared: false, isBlackout: false, isOnAir: true };
+        }
+        return { ...prev, isTextCleared: false, isBlackout: false, isOnAir: true };
+      });
+      showToast('⚡ RESTORED SCRIPTURE (Pastor Voice Directive: "Bring it back")');
+    },
     isContextEnabled: state.isContextEnabled
   });
+
+  activeEngineRef.current = activeEngine;
+
+  // Clear live voice alerts and transcripts immediately whenever mic is not active
+  useEffect(() => {
+    if (!isListening) {
+      updateState({ hearingText: '', detectedAlert: null });
+    }
+  }, [isListening]);
 
   // Auto-Dismiss Timer: Automatically hides the lower-third scripture to return 100% full screen to pastor camera
   useEffect(() => {
@@ -194,7 +267,7 @@ export const Dashboard: React.FC = () => {
   const toggleMic = () => {
     if (isListening) {
       stopListening();
-      updateState({ hearingText: '' });
+      updateState({ hearingText: '', detectedAlert: null });
     } else {
       startListening();
     }
@@ -236,21 +309,21 @@ export const Dashboard: React.FC = () => {
         {activeModule === 'bible' ? (
           <div className="flex-1 flex overflow-hidden">
             <BibleLibraryPane state={state} updateState={updateState} onShowToast={showToast} />
-            <div className="w-[450px] border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
+            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
               <LiveOutputPane state={state} updateState={updateState} />
             </div>
           </div>
         ) : activeModule === 'announcements' ? (
           <div className="flex-1 flex overflow-hidden">
             <AnnouncementsStudioPane state={state} updateState={updateState} />
-            <div className="w-[450px] border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
+            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
               <LiveOutputPane state={state} updateState={updateState} />
             </div>
           </div>
         ) : activeModule === 'lyrics' ? (
           <div className="flex-1 flex overflow-hidden">
             <MusicStudioPane state={state} updateState={updateState} />
-            <div className="w-[450px] border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
+            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
               <LiveOutputPane state={state} updateState={updateState} />
             </div>
           </div>
@@ -261,30 +334,21 @@ export const Dashboard: React.FC = () => {
               updateState={updateState}
               onNavigateModule={setActiveModule}
             />
-            <div className="w-[450px] border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
+            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
               <LiveOutputPane state={state} updateState={updateState} />
             </div>
           </div>
         ) : (
           <div className="flex-1 grid grid-cols-1 md:grid-cols-3 overflow-hidden">
             <TranscriptionPane liveSegments={liveSegments} />
-            <EnginePane state={state} updateState={updateState} />
+            <EnginePane state={state} updateState={updateState} onShowToast={showToast} />
             <LiveOutputPane state={state} updateState={updateState} />
           </div>
         )}
       </div>
 
       {/* Bottom Template & Media Drawer */}
-      <TemplateShelf state={state} updateState={updateState} />
-
-      {/* Tactile Hotkeys Quick Reference Toggle (Bottom Left) */}
-      <button
-        onClick={() => setShowHotkeysModal(true)}
-        className="fixed bottom-3 left-16 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded bg-white dark:bg-slate-800/90 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-[11px] text-amber-600 dark:text-amber-400 font-semibold transition shadow-lg backdrop-blur-sm"
-      >
-        <Keyboard className="w-3.5 h-3.5" />
-        <span>Hotkeys [Space, Esc, C, 1-6]</span>
-      </button>
+      <TemplateShelf state={state} updateState={updateState} onOpenHotkeys={() => setShowHotkeysModal(true)} />
 
       {/* Floating Action / Hotkey Toast Feedback (Top-Center) */}
       {toastMessage && (
@@ -347,21 +411,33 @@ export const Dashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Repositioned Detected Scripture Toast (Top-Right, Above Column 02, NEVER blocking Live Output!) */}
-      {state.detectedAlert && (
-        <div className="fixed top-16 right-6 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-purple-500/60 backdrop-blur-md shadow-2xl shadow-purple-950/50 animate-slide-up">
-          <div className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold">
-            ✦
+      {/* Detected Scripture Toast (Channel-Gated: Only renders when mic is actively listening and alert is from a live voice channel) */}
+      {isListening && state.detectedAlert && (state.detectedAlert.channel === 'whisper_ai' || state.detectedAlert.channel === 'cloud_voice_ai') && (
+        <div className={`fixed top-16 right-[480px] z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 backdrop-blur-md shadow-2xl animate-slide-up ${
+          state.detectedAlert.channel === 'whisper_ai'
+            ? 'border border-purple-500/60 shadow-purple-950/50'
+            : 'border border-amber-500/60 shadow-amber-950/50'
+        }`}>
+          <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm ${
+            state.detectedAlert.channel === 'whisper_ai'
+              ? 'bg-purple-500/20 text-purple-400'
+              : 'bg-amber-500/20 text-amber-400'
+          }`}>
+            {state.detectedAlert.channel === 'whisper_ai' ? '⚡' : '🎤'}
           </div>
           <div className="pr-2">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-purple-400 block">AI Detected Scripture</span>
+            <span className={`text-[9px] font-bold uppercase tracking-wider block ${
+              state.detectedAlert.channel === 'whisper_ai' ? 'text-purple-400' : 'text-amber-400'
+            }`}>
+              {state.detectedAlert.channel === 'whisper_ai' ? 'WHISPER AI DETECTED' : 'VOICE AI DETECTED'}
+            </span>
             <span className="text-xs font-bold text-slate-100">
               {state.detectedAlert.verse} · {state.detectedAlert.confidence}%
             </span>
           </div>
           <button
             onClick={() => updateState({ detectedAlert: null })}
-            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 text-xs ml-1"
+            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 text-xs ml-1 cursor-pointer"
             title="Dismiss"
           >
             ✕

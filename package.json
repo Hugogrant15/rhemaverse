@@ -13,5 +13,8 @@
     "dev:all": "npm run dev --workspaces --parallel",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces"
+  },
+  "dependencies": {
+    "sweetalert2": "^11.26.25"
   }
 }
