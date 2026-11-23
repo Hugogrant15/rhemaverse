@@ -1,6 +1,10 @@
 import { BibleLibraryPane } from '../components/BibleLibraryPane';
 import { AnnouncementsStudioPane } from '../components/AnnouncementsStudioPane';
 import { MusicStudioPane } from '../components/MusicStudioPane';
+import { RhapsodyStudioPane } from '../components/RhapsodyStudioPane';
+import { MediaBoardPane } from '../components/MediaBoardPane';
+import { AudioClipPlayer } from '../components/AudioClipPlayer';
+import { useMediaAutomation } from '../hooks/useMediaAutomation';
 import { ServiceOrderPane } from '../components/ServiceOrderPane';
 import { SettingsModal } from '../components/SettingsModal';
 import { NetworkCastModal } from '../components/NetworkCastModal';
@@ -9,34 +13,49 @@ import { MultiViewMatrixModal } from '../components/MultiViewMatrixModal';
 import React, { useState, useEffect, useRef } from 'react';
 import { Header } from '../components/Header';
 import { LeftDock } from '../components/LeftDock';
-import { TranscriptionPane } from '../components/TranscriptionPane';
-import { EnginePane } from '../components/EnginePane';
+import { EnginePane, TranscriptSegment } from '../components/EnginePane';
 import { LiveOutputPane } from '../components/LiveOutputPane';
 import { TemplateShelf } from '../components/TemplateShelf';
 import { useStudioState } from '../stores/studioStore';
 import { useRealAudioRecognition, ActiveSpeechEngine } from '../hooks/useRealAudioRecognition';
 import { useBroadcastHotkeys } from '../hooks/useBroadcastHotkeys';
-import { fetchScripturePassage } from '../services/bibleService';
+import { ProgramVideoPlayer } from '../components/ProgramVideoPlayer';
+import { fetchScripturePassage, fetchForLiveSwitch, verseFromResult, subscribeScriptureNotices, purgeUnsafeBibleCache, warmChapter } from '../services/bibleService';
+import { QUICK_TRANSLATIONS, TRANSLATION_HOTKEYS, getTranslation, supportedTranslationOr } from '../data/translations';
 import { normalizeBibleBook } from '../data/bibleMetadata';
-import { Keyboard, Zap } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
+import { VerseItem } from '../data/sampleData';
+import { getLiveFeed, subscribeLiveFeed } from '../services/liveFeed';
+import { setConsoleStateProvider } from '../services/networkSync';
+import { beginLiveChange, getPendingTranslation, samePassage, setPendingTranslation } from '../services/liveChange';
+import { freshRecall } from '../utils/quickRecall';
 
 export const Dashboard: React.FC = () => {
   const { state, updateState } = useStudioState();
   const stateRef = useRef(state);
   stateRef.current = state;
+  // Playlist and "when it ends" (Media board), run by this console
+  const { onVideoEnded } = useMediaAutomation(state, stateRef, updateState);
   const activeEngineRef = useRef<ActiveSpeechEngine>('cloud');
 
-  const [liveSegments, setLiveSegments] = useState<Array<{ id: string; timestamp: string; text: string }>>([]);
+  const [liveSegments, setLiveSegments] = useState<TranscriptSegment[]>([]);
+  // Every verse heard (or looked up) this service, newest first; survives switching panels
+  const [heardVerses, setHeardVerses] = useState<VerseItem[]>([]);
+  const addHeardVerse = (verse: VerseItem) =>
+    setHeardVerses((prev) => [verse, ...prev.filter((v) => v.id !== verse.id)].slice(0, 30));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showHotkeysModal, setShowHotkeysModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showNetworkCastModal, setShowNetworkCastModal] = useState(false);
   const [showMultiViewModal, setShowMultiViewModal] = useState(false);
-  const [activeModule, setActiveModule] = useState<'sermon' | 'lyrics' | 'announcements' | 'bible' | 'service'>('sermon');
+  const [activeModule, setActiveModule] = useState<'sermon' | 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'service'>('sermon');
 
-  const showToast = (msg: string) => {
+  // One message at a time; a newer one gets its full time (an older timer can't clear it early)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (msg: string, ms = 2500) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), ms);
   };
 
 
@@ -44,7 +63,8 @@ export const Dashboard: React.FC = () => {
   const handleTranscript = (text: string, isFinal: boolean) => {
     updateState((prev) => ({ ...prev, hearingText: text }));
 
-    if (isFinal) {
+    // (stopping the mic can deliver an empty "final" phrase — don't log it)
+    if (isFinal && text.trim()) {
       const now = new Date();
       const timeStr = now.toTimeString().split(' ')[0];
       setLiveSegments((prev) => [
@@ -65,27 +85,40 @@ export const Dashboard: React.FC = () => {
     }
 
     const { book, chapter, verse } = currentState.activeVerse;
-    showToast(`⚡ SWAPPING TO ${targetTranslation} (${source === 'voice' ? 'Voice Directive' : '1-Tap'})...`);
+    const showing = currentState.activeVerse.translation;
+    if (showing === targetTranslation) return;
+    const isLatest = beginLiveChange();
+    // The tapped button shows it is working; only a slow internet gets a message (console only, never the screens)
+    setPendingTranslation(targetTranslation);
+    const slow = setTimeout(() => {
+      if (isLatest()) showToast(`⏳ ${targetTranslation} is loading slowly — still trying…`, 6000);
+    }, 2000);
 
-    const result = await fetchScripturePassage(book, chapter, verse, targetTranslation);
-    
-    if (result.source === 'not_found' || !result.text) {
-      showToast(`⚠️ Translation ${targetTranslation} unavailable for ${book} ${chapter}:${verse}`);
+    const answer = await fetchForLiveSwitch(book, chapter, verse, targetTranslation);
+    clearTimeout(slow);
+    // (also when a verse step overtook it, or the button would keep showing "loading")
+    if (isLatest() || getPendingTranslation() === targetTranslation) setPendingTranslation(null);
+    if (!isLatest()) return; // a newer swap / verse change happened while this one was loading
+
+    if (!answer.ok) {
+      // Keep what is on screen rather than put up a translation nobody asked for
+      showToast(`⚠️ ${answer.reason} — still showing ${showing}`, 5000);
       return;
     }
+    const result = answer.result;
 
-    updateState((prev) => ({
-      ...prev,
-      selectedTranslation: targetTranslation,
-      activeVerse: prev.activeVerse ? {
-        ...prev.activeVerse,
-        id: `${book}-${chapter}-${verse}-${targetTranslation}`.toLowerCase(),
-        translation: targetTranslation,
-        text: result.text
-      } : prev.activeVerse
-    }));
+    updateState((prev) =>
+      samePassage(prev.activeVerse, { book, chapter, verse })
+        ? {
+            ...prev,
+            // Keep the operator's choice (next verses try it again) — unless it's a translation we no longer offer
+            selectedTranslation: supportedTranslationOr(targetTranslation, prev.selectedTranslation),
+            activeVerse: { ...prev.activeVerse, ...verseFromResult(result) }
+          }
+        : prev
+    );
 
-    showToast(`⚡ LIVE: ${book} ${chapter}:${verse} (${targetTranslation})`);
+    showToast(`⚡ LIVE: ${book} ${chapter}:${verse} (${result.translation})${source === 'voice' ? ' — voice' : ''}`);
   };
 
   // Wire Global Broadcast Keyboard Hotkeys
@@ -95,6 +128,12 @@ export const Dashboard: React.FC = () => {
     onShowToast: showToast,
     onSwitchTranslation: handleTranslationSwitch
   });
+
+  // Voice detections: the words arrive a little at a time ("verse 1" just before "verse 17") and each lookup
+  // takes its own time, so only the most recent detection may reach Preview / the screens
+  const detectionSeqRef = useRef(0);
+  const lastDetectionRef = useRef<{ key: string; at: number } | null>(null);
+  const REPEAT_DETECTION_MS = 5000;
 
   const handleScriptureDetected = async (detected: {
     book: string;
@@ -114,9 +153,15 @@ export const Dashboard: React.FC = () => {
 
     const currentState = stateRef.current;
     const activeTranslation = detected.translation || currentState.selectedTranslation;
+    // The same verse heard again while the preacher keeps talking: nothing new to look up
+    const detectionKey = `${canonicalBook} ${detected.chapter}:${detected.verse} ${activeTranslation}`;
+    const last = lastDetectionRef.current;
+    if (last && last.key === detectionKey && Date.now() - last.at < REPEAT_DETECTION_MS) return;
+    lastDetectionRef.current = { key: detectionKey, at: Date.now() };
+    const detectionSeq = ++detectionSeqRef.current;
     if (detected.translation) {
       const explicitTr = detected.translation;
-      updateState((prev) => ({ ...prev, selectedTranslation: explicitTr }));
+      updateState((prev) => ({ ...prev, selectedTranslation: supportedTranslationOr(explicitTr, prev.selectedTranslation) }));
     }
 
     const verseKey = `${canonicalBook} ${detected.chapter}:${detected.verse}`;
@@ -148,6 +193,8 @@ export const Dashboard: React.FC = () => {
 
     // Fetch verified scripture text from offline library / cache / cloud
     const result = await fetchScripturePassage(canonicalBook, detected.chapter, detected.verse, activeTranslation);
+    // Something newer was heard while this one was loading
+    if (detectionSeq !== detectionSeqRef.current) return;
 
     if (result.source === 'not_found' || !result.text) {
       console.warn(`[RhemaVerse] Scripture citation not found: ${verseKey}`);
@@ -155,15 +202,8 @@ export const Dashboard: React.FC = () => {
       return;
     }
 
-    const verifiedVerse = {
-      id: `${canonicalBook}-${detected.chapter}-${detected.verse}-${activeTranslation}`.toLowerCase(),
-      book: canonicalBook,
-      chapter: detected.chapter,
-      verse: detected.verse,
-      translation: activeTranslation,
-      confidence: detected.isThematic ? 96 : 99,
-      text: result.text
-    };
+    const verifiedVerse = { ...verseFromResult(result), confidence: detected.isThematic ? 96 : 99 };
+    addHeardVerse(verifiedVerse);
 
     // Evaluate live Auto-Live flag from stateRef (avoids stale closures from initial render)
     const isAutoLive = Boolean(stateRef.current.isAutoLive);
@@ -177,7 +217,7 @@ export const Dashboard: React.FC = () => {
           book: canonicalBook,
           chapter: detected.chapter,
           verse: detected.verse,
-          translation: activeTranslation
+          translation: supportedTranslationOr(activeTranslation)
         },
         stagedVerse: null,
         isOnAir: true,
@@ -185,9 +225,9 @@ export const Dashboard: React.FC = () => {
         isBlackout: false
       }));
       if (detected.isThematic) {
-        showToast(`✦ THEME AUTO-LIVE: "${detected.themeTitle}" ➔ ${verseKey} (${activeTranslation})`);
+        showToast(`✦ THEME AUTO-LIVE: "${detected.themeTitle}" ➔ ${verseKey} (${result.translation})`);
       } else {
-        showToast(`⚡ AUTO-LIVE: ${verseKey} (${activeTranslation}) [Source: ${result.source}]`);
+        showToast(`⚡ AUTO-LIVE: ${verseKey} (${result.translation}) [Source: ${result.source}]`);
       }
     } else {
       // Supervised Mode (DEFAULT): Safe staging in Preview Deck. Live screen DOES NOT CHANGE until operator accepts!
@@ -198,13 +238,13 @@ export const Dashboard: React.FC = () => {
           book: canonicalBook,
           chapter: detected.chapter,
           verse: detected.verse,
-          translation: activeTranslation
+          translation: supportedTranslationOr(activeTranslation)
         }
       }));
       if (detected.isThematic) {
         showToast(`✦ THEME STAGED: "${detected.themeTitle}" ➔ ${verseKey} · Click Accept to Project`);
       } else {
-        showToast(`🛡 DETECTED: ${verseKey} (${activeTranslation}) · [PRESS SPACE OR CLICK ACCEPT TO PROJECT]`);
+        showToast(`🛡 DETECTED: ${verseKey} (${result.translation}) · [PRESS SPACE OR CLICK ACCEPT TO PROJECT]`);
       }
     }
   };
@@ -219,6 +259,12 @@ export const Dashboard: React.FC = () => {
     enginePreference,
     activeEngine,
     offlineProgress,
+    speechStatus,
+    cloudUsesSelectedMic,
+    speechLang,
+    setSpeechLang,
+    cleanFeed,
+    setCleanFeed,
     startListening,
     stopListening,
     switchEngine,
@@ -231,8 +277,8 @@ export const Dashboard: React.FC = () => {
       updateState((prev) => {
         if (prev.activeVerse) {
           return { ...prev, isTextCleared: false, isBlackout: false, isOnAir: true };
-        } else if (prev.quickRecallList && prev.quickRecallList.length > 0) {
-          return { ...prev, activeVerse: prev.quickRecallList[0], isTextCleared: false, isBlackout: false, isOnAir: true };
+        } else if (freshRecall(prev.quickRecallList).length > 0) {
+          return { ...prev, activeVerse: freshRecall(prev.quickRecallList)[0], isTextCleared: false, isBlackout: false, isOnAir: true };
         }
         return { ...prev, isTextCleared: false, isBlackout: false, isOnAir: true };
       });
@@ -242,6 +288,59 @@ export const Dashboard: React.FC = () => {
   });
 
   activeEngineRef.current = activeEngine;
+
+  // Bible sources: drop unsafe cached verses, and tell the operator whenever a requested translation had
+  // to be replaced (the shown verse is then labelled KJV)
+  useEffect(() => {
+    const removed = purgeUnsafeBibleCache();
+    if (removed > 0) console.info(`[RhemaVerse] Removed ${removed} unsafe cached Bible entries`);
+    return subscribeScriptureNotices((notice) => showToast(`📖 ${notice}`));
+  }, []);
+
+  // The verse in Preview and the one on screen are fetched ahead in the online quick translations (and the
+  // ones in use), so switching translation is instant — and still works if the internet drops later
+  const warmKeys = [state.stagedVerse, state.activeVerse]
+    .filter((v): v is VerseItem => Boolean(v && !v.isSong && !v.isAnnouncement && !v.isRhapsody && !v.isGiving && getTranslation(v.translation)))
+    .map((v) => `${v.book}|${v.chapter}|${v.translation}`)
+    .join(';');
+  useEffect(() => {
+    if (!warmKeys) return;
+    for (const key of warmKeys.split(';')) {
+      const [book, chapter, translation] = key.split('|');
+      void warmChapter(book, Number(chapter), [...QUICK_TRANSLATIONS, stateRef.current.selectedTranslation, translation]);
+    }
+  }, [warmKeys]);
+
+  // While the hotkeys list is open, Esc closes it — caught before the console's Esc (blackout)
+  useEffect(() => {
+    if (!showHotkeysModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setShowHotkeysModal(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [showHotkeysModal]);
+
+  // This window is a console: it answers screens that join the network (e.g. the pastor's laptop)
+  useEffect(() => {
+    setConsoleStateProvider(() => stateRef.current as unknown as Record<string, unknown>);
+    return () => setConsoleStateProvider(null);
+  }, []);
+
+  // A captured broadcast only lives in this window: when it ends (Chrome's "Stop sharing", the tab closed,
+  // or this console reloaded) the screens must stop expecting it
+  useEffect(() => {
+    const sync = () => {
+      if (!getLiveFeed() && stateRef.current.liveFeed?.capturedAt) {
+        updateState((prev) => ({ ...prev, liveFeed: { label: prev.liveFeed?.label ?? '', isOnAir: false, capturedAt: null } }));
+      }
+    };
+    sync();
+    return subscribeLiveFeed(sync);
+  }, []);
 
   // Clear live voice alerts and transcripts immediately whenever mic is not active
   useEffect(() => {
@@ -275,6 +374,10 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 dark:bg-[#0a0c10] text-slate-800 dark:text-slate-100 font-sans relative transition-colors">
+      {/* On-air video master clock + console sound (kept mounted across panel switches) */}
+      <ProgramVideoPlayer state={state} updateState={updateState} onVideoEnded={onVideoEnded} />
+      <AudioClipPlayer state={state} updateState={updateState} />
+
       {/* Top Application Bar */}
       <Header
         state={state}
@@ -290,6 +393,12 @@ export const Dashboard: React.FC = () => {
         offlineProgress={offlineProgress}
         onSwitchEngine={switchEngine}
         onPreloadOfflineModel={preloadOfflineModel}
+        speechStatus={speechStatus}
+        cloudUsesSelectedMic={cloudUsesSelectedMic}
+        speechLang={speechLang}
+        onSetSpeechLang={setSpeechLang}
+        cleanFeed={cleanFeed}
+        onSetCleanFeed={setCleanFeed}
         onToggleMic={toggleMic}
         onOpenHotkeys={() => setShowHotkeysModal(true)}
         onOpenSettings={() => setShowSettingsModal(true)}
@@ -306,163 +415,81 @@ export const Dashboard: React.FC = () => {
           onOpenNetworkCast={() => setShowNetworkCastModal(true)}
           onOpenMultiView={() => setShowMultiViewModal(true)}
         />
-        {activeModule === 'bible' ? (
-          <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex overflow-hidden min-w-0">
+          {activeModule === 'bible' ? (
             <BibleLibraryPane state={state} updateState={updateState} onShowToast={showToast} />
-            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
-              <LiveOutputPane state={state} updateState={updateState} />
-            </div>
-          </div>
-        ) : activeModule === 'announcements' ? (
-          <div className="flex-1 flex overflow-hidden">
+          ) : activeModule === 'announcements' ? (
             <AnnouncementsStudioPane state={state} updateState={updateState} />
-            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
-              <LiveOutputPane state={state} updateState={updateState} />
-            </div>
-          </div>
-        ) : activeModule === 'lyrics' ? (
-          <div className="flex-1 flex overflow-hidden">
+          ) : activeModule === 'lyrics' ? (
             <MusicStudioPane state={state} updateState={updateState} />
-            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
-              <LiveOutputPane state={state} updateState={updateState} />
-            </div>
-          </div>
-        ) : activeModule === 'service' ? (
-          <div className="flex-1 flex overflow-hidden">
-            <ServiceOrderPane
+          ) : activeModule === 'rhapsody' ? (
+            <RhapsodyStudioPane />
+          ) : activeModule === 'media' ? (
+            <MediaBoardPane />
+          ) : activeModule === 'service' ? (
+            <ServiceOrderPane state={state} updateState={updateState} onNavigateModule={setActiveModule} />
+          ) : (
+            <EnginePane
               state={state}
               updateState={updateState}
-              onNavigateModule={setActiveModule}
+              onShowToast={showToast}
+              heardVerses={heardVerses}
+              onAddVerse={addHeardVerse}
+              liveSegments={liveSegments}
+              onClearTranscript={() => setLiveSegments([])}
             />
-            <div className="w-[460px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex flex-col">
-              <LiveOutputPane state={state} updateState={updateState} />
-            </div>
+          )}
+          {/* Preview + Program: the same column beside every workspace */}
+          <div className="hidden md:flex w-[360px] lg:w-[400px] xl:w-[430px] 2xl:w-[480px] shrink-0 border-l border-slate-300 dark:border-slate-800/80 flex-col">
+            <LiveOutputPane
+              state={state}
+              updateState={updateState}
+              isListening={isListening}
+              lastHeard={liveSegments[0]?.text}
+              onSwitchTranslation={(code) => void handleTranslationSwitch(code)}
+            />
           </div>
-        ) : (
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-3 overflow-hidden">
-            <TranscriptionPane liveSegments={liveSegments} />
-            <EnginePane state={state} updateState={updateState} onShowToast={showToast} />
-            <LiveOutputPane state={state} updateState={updateState} />
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Bottom Template & Media Drawer */}
-      <TemplateShelf state={state} updateState={updateState} onOpenHotkeys={() => setShowHotkeysModal(true)} />
+      <TemplateShelf state={state} updateState={updateState} />
 
       {/* Floating Action / Hotkey Toast Feedback (Top-Center) */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-bold text-xs shadow-2xl animate-fade-in">
-          <Zap className="w-3.5 h-3.5 fill-current" />
+        <div className="fixed top-14 left-1/2 transform -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-semibold text-xs shadow-2xl animate-fade-in max-w-[90vw] truncate" role="status">
           <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Supervised Operator Approval Dock: Safeguards projection so scriptures never show unsupervised */}
-      {state.stagedVerse && !state.isAutoLive && (
-        <div className="fixed bottom-14 left-1/2 transform -translate-x-1/2 z-50 animate-fade-in">
-          <div className="flex items-center gap-3 bg-slate-900/95 dark:bg-black/95 text-white border-2 border-amber-500 rounded-2xl px-5 py-3 shadow-2xl backdrop-blur-md">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0"></span>
-              <span className="text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/40 shrink-0">
-                PENDING APPROVAL
-              </span>
-            </div>
-
-            <div className="max-w-md">
-              <div className="text-xs font-bold text-amber-400">
-                {state.stagedVerse.book} {state.stagedVerse.chapter}:{state.stagedVerse.verse} ({state.stagedVerse.translation})
-              </div>
-              <div className="text-[11px] text-slate-300 line-clamp-1 italic">
-                "{state.stagedVerse.text}"
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 border-l border-slate-700 pl-3 shrink-0">
-              <button
-                onClick={() => {
-                  const staged = state.stagedVerse!;
-                  updateState({
-                    activeVerse: staged,
-                    stagedVerse: null,
-                    isOnAir: true,
-                    isTextCleared: false,
-                    isBlackout: false
-                  });
-                  showToast(`⚡ PROJECTED: ${staged.book} ${staged.chapter}:${staged.verse}`);
-                }}
-                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition active:scale-95 cursor-pointer"
-              >
-                <span>⚡ ACCEPT & PROJECT (Space)</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  updateState({ stagedVerse: null });
-                  showToast('✕ Staged scripture dismissed');
-                }}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
-                title="Dismiss without projecting"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Detected Scripture Toast (Channel-Gated: Only renders when mic is actively listening and alert is from a live voice channel) */}
-      {isListening && state.detectedAlert && (state.detectedAlert.channel === 'whisper_ai' || state.detectedAlert.channel === 'cloud_voice_ai') && (
-        <div className={`fixed top-16 right-[480px] z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 backdrop-blur-md shadow-2xl animate-slide-up ${
-          state.detectedAlert.channel === 'whisper_ai'
-            ? 'border border-purple-500/60 shadow-purple-950/50'
-            : 'border border-amber-500/60 shadow-amber-950/50'
-        }`}>
-          <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm ${
-            state.detectedAlert.channel === 'whisper_ai'
-              ? 'bg-purple-500/20 text-purple-400'
-              : 'bg-amber-500/20 text-amber-400'
-          }`}>
-            {state.detectedAlert.channel === 'whisper_ai' ? '⚡' : '🎤'}
-          </div>
-          <div className="pr-2">
-            <span className={`text-[9px] font-bold uppercase tracking-wider block ${
-              state.detectedAlert.channel === 'whisper_ai' ? 'text-purple-400' : 'text-amber-400'
-            }`}>
-              {state.detectedAlert.channel === 'whisper_ai' ? 'WHISPER AI DETECTED' : 'VOICE AI DETECTED'}
-            </span>
-            <span className="text-xs font-bold text-slate-100">
-              {state.detectedAlert.verse} · {state.detectedAlert.confidence}%
-            </span>
-          </div>
-          <button
-            onClick={() => updateState({ detectedAlert: null })}
-            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 text-xs ml-1 cursor-pointer"
-            title="Dismiss"
-          >
-            ✕
-          </button>
         </div>
       )}
 
       {/* Hotkeys Cheatsheet Modal */}
       {showHotkeysModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        // Fits any window: the header (with Close) stays put and the list scrolls; click outside or Esc closes it
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowHotkeysModal(false)}
+          role="dialog"
+          aria-label="Hotkeys"
+        >
+          <div
+            className="w-full max-w-3xl max-h-[calc(100vh-2rem)] flex flex-col bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 shrink-0">
               <div className="flex items-center gap-2 text-amber-400 font-bold">
                 <Keyboard className="w-5 h-5" />
                 <span>Broadcast Studio Hotkeys</span>
               </div>
               <button
                 onClick={() => setShowHotkeysModal(false)}
-                className="text-slate-400 hover:text-white text-xs px-2 py-1 rounded bg-slate-800"
+                className="text-slate-300 hover:text-white text-xs font-semibold px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700"
+                title="Close (Esc)"
               >
                 ✕ Close
               </button>
             </div>
 
-            <div className="space-y-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs p-5 overflow-y-auto min-h-0">
               <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
                 <span className="text-slate-300">Push to Live / Go Live</span>
                 <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">Spacebar</kbd>
@@ -476,29 +503,23 @@ export const Dashboard: React.FC = () => {
                 <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">C</kbd>
               </div>
               <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
+                <span className="text-slate-300">Cover Projector Screen (last flier)</span>
+                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-emerald-400 font-bold">B</kbd>
+              </div>
+              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
+                <span className="text-slate-300">Ribbon / Full-screen layout</span>
+                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">L</kbd>
+              </div>
+              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
                 <span className="text-slate-300">Next Verse / Previous Verse</span>
                 <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-sky-400 font-bold">→ / ←</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Switch to KJV</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">1</kbd>
-              </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Switch to NIV</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">2</kbd>
-              </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Switch to AMP (Amplified)</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">3</kbd>
-              </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Switch to NLT</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">4</kbd>
-              </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Switch to MSG (Message)</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">5</kbd>
-              </div>
+              {Object.entries(TRANSLATION_HOTKEYS).map(([key, code]) => (
+                <div key={key} className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
+                  <span className="text-slate-300">Switch to {code} ({getTranslation(code)?.name})</span>
+                  <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">{key}</kbd>
+                </div>
+              ))}
             </div>
           </div>
         </div>

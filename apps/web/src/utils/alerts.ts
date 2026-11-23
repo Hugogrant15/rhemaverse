@@ -1,9 +1,11 @@
 import Swal from 'sweetalert2';
 
 /**
- * Custom-styled SweetAlert2 configured for RhemaVerse dark broadcast aesthetics
+ * Custom-styled SweetAlert2 dialogs (confirm / error / warning) for RhemaVerse dark broadcast aesthetics.
+ * Dialogs dim the screen behind them; toasts use BroadcastToast below, which never does.
+ * Use the helpers in this file rather than firing these directly, so every alert is styled.
  */
-export const BroadcastSwal = Swal.mixin({
+const BroadcastSwal = Swal.mixin({
   background: '#0d0f17',
   color: '#f8fafc',
   backdrop: 'rgba(0, 0, 0, 0.75)',
@@ -15,6 +17,22 @@ export const BroadcastSwal = Swal.mixin({
     cancelButton: 'px-4 py-2 rounded-xl font-semibold text-xs transition active:scale-95 cursor-pointer mx-1.5'
   },
   buttonsStyling: false
+});
+
+// Top-right toast: no backdrop (it must never dim the console), gone after 2 s
+const TOAST_DURATION_MS = 2000;
+const BroadcastToast = Swal.mixin({
+  toast: true,
+  position: 'top-end',
+  background: '#0d0f17',
+  color: '#f8fafc',
+  showConfirmButton: false,
+  timer: TOAST_DURATION_MS,
+  timerProgressBar: true,
+  customClass: {
+    popup: 'bg-slate-900 border border-slate-800 rounded-xl shadow-xl',
+    title: 'text-slate-100 font-bold tracking-wide'
+  }
 });
 
 export interface ConfirmDestructiveOptions {
@@ -56,6 +74,29 @@ export async function confirmDestructiveAction({
   return Boolean(result.isConfirmed);
 }
 
+const MAX_TITLES_IN_CONFIRM = 4;
+
+/**
+ * Delete confirmation for one or many library items, naming what will go
+ * (e.g. 'Delete 6 Videos?' — "A", "B", "C", "D" and 2 more).
+ */
+export function confirmMediaDelete(titles: string[], noun: { one: string; many: string }): Promise<boolean> {
+  if (titles.length === 1) {
+    return confirmDestructiveAction({
+      title: `Delete ${noun.one}?`,
+      text: `"${titles[0]}" will be permanently removed. This cannot be undone.`,
+      confirmButtonText: `Yes, Delete ${noun.one}`
+    });
+  }
+  const shown = titles.slice(0, MAX_TITLES_IN_CONFIRM).map((t) => `"${t}"`).join(', ');
+  const more = titles.length > MAX_TITLES_IN_CONFIRM ? ` and ${titles.length - MAX_TITLES_IN_CONFIRM} more` : '';
+  return confirmDestructiveAction({
+    title: `Delete ${titles.length} ${noun.many}?`,
+    text: `${shown}${more} will be permanently removed. This cannot be undone.`,
+    confirmButtonText: `Yes, Delete ${titles.length} ${noun.many}`
+  });
+}
+
 export interface ConfirmSaveOptions {
   title?: string;
   text?: string;
@@ -95,20 +136,44 @@ export async function confirmSaveAction({
 }
 
 /**
+ * Error modal for failures the operator must notice (e.g. an upload that was not saved)
+ */
+export function showErrorAlert(title: string, text: string) {
+  BroadcastSwal.fire({
+    title,
+    text,
+    icon: 'error',
+    iconColor: '#f43f5e',
+    confirmButtonText: 'OK',
+    customClass: {
+      confirmButton: 'px-4 py-2 rounded-xl font-bold text-xs shadow-lg bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer'
+    }
+  });
+}
+
+/**
+ * Warning modal: the action succeeded but the operator should know something (e.g. a low-resolution flier)
+ */
+export function showWarningAlert(title: string, text: string) {
+  BroadcastSwal.fire({
+    title,
+    text,
+    icon: 'warning',
+    iconColor: '#f59e0b',
+    confirmButtonText: 'OK',
+    customClass: {
+      confirmButton: 'px-4 py-2 rounded-xl font-bold text-xs shadow-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer'
+    }
+  });
+}
+
+/**
  * Success Toast popup for quick feedback
  */
 export function showSuccessToast(title: string) {
-  BroadcastSwal.fire({
-    toast: true,
-    position: 'top-end',
+  BroadcastToast.fire({
     icon: 'success',
     iconColor: '#10b981', // Emerald
-    title,
-    showConfirmButton: false,
-    timer: 2500,
-    timerProgressBar: true,
-    customClass: {
-      popup: 'bg-slate-900 border border-slate-800 rounded-xl shadow-xl'
-    }
+    title
   });
 }

@@ -1,86 +1,43 @@
-
-import { getBookNumber, isCanonicalBibleBook, normalizeBibleBook, CanonicalBibleBook } from '../data/bibleMetadata';
+import { normalizeBibleBook, getBookNumber, getBookChaptersCount } from '../data/bibleMetadata';
+import { DEFAULT_TRANSLATION, RETIRED_TRANSLATIONS, TRANSLATIONS, TranslationInfo, getTranslation } from '../data/translations';
+import { isPlausibleChapter, isPlausibleVerse } from '../utils/scriptureValidation';
 
 export interface VerseResult {
   book: string;
   chapter: number;
   verse: number;
+  /** The translation the text ACTUALLY came from — always label the verse with this */
   translation: string;
+  /** What was asked for; differs from `translation` when a fallback was used */
+  requestedTranslation: string;
   text: string;
   source: 'cache' | 'offline_bundle' | 'cloud_api' | 'not_found';
   error?: string;
+  /** Operator-facing explanation when the requested translation couldn't be served */
+  notice?: string;
 }
 
-// Built-in foundational verse library for instant offline access
-const OFFLINE_LIBRARY: Record<string, Record<string, string>> = {
-  // Key format: "Book_Chapter_Verse"
-  '1 Corinthians_2_16': {
-    KJV: 'For who hath known the mind of the Lord, that he may instruct him? But we have the mind of Christ.',
-    NIV: 'For, "Who has known the mind of the Lord so as to instruct him?" But we have the mind of Christ.',
-    AMP: 'For WHO HAS KNOWN THE MIND AND PURPOSES OF THE LORD, SO AS TO INSTRUCT HIM? But we have the mind of Christ [to be guided by His thoughts and purpose].',
-    NLT: 'For, "Who can know the LORD’s thoughts? Who can know enough to teach him?" But we understand these things, for we have the mind of Christ.',
-    MSG: `Isaiah's question, "Is there anyone around who knows God's Spirit, anyone who knows what he is doing?" has been answered: Christ knows, and we have Christ's Spirit.`
-  },
-  '2 Corinthians_5_17': {
-    KJV: 'Therefore if any man be in Christ, he is a new creature: old things are passed away; behold, all things are become new.',
-    NIV: 'Therefore, if anyone is in Christ, the new creation has come: The old has gone, the new is here!',
-    AMP: 'Therefore if anyone is in Christ [that is, grafted in, joined to Him by faith in Him as Savior], he is a new creature [reborn and renewed by the Holy Spirit]; the old things [the previous moral and spiritual condition] have passed away. Behold, new things have come [because spiritual awakening brings a new life].',
-    NLT: 'This means that anyone who belongs to Christ has become a new person. The old life is gone; a new life has begun!',
-    MSG: 'Now we look inside, and what we see is that anyone united with the Messiah gets a fresh start, is created new. The old life is gone; a new life emerges! Look at it!'
-  },
-  '2 Corinthians_1_4': {
-    KJV: 'Who comforteth us in all our tribulation, that we may be able to comfort them which are in any trouble, by the comfort wherewith we ourselves are comforted of God.',
-    NIV: 'who comforts us in all our troubles, so that we can comfort those in any trouble with the comfort we ourselves receive from God.',
-    AMP: 'who comforts and encourages us in every trouble so that we will be able to comfort those who are in any kind of trouble or distress, with the comfort with which we ourselves are comforted by God.',
-    NLT: 'He comforts us in all our troubles so that we can comfort others. When they are troubled, we will be able to give them the same comfort God has given us.',
-    MSG: 'He comes alongside us when we go through hard times, and before you know it, he brings us alongside someone else who is going through hard times so that we can be there for that person just as God was there for us.'
-  },
-  '2 Corinthians_6_14': {
-    KJV: 'Be ye not unequally yoked together with unbelievers: for what fellowship hath righteousness with unrighteousness? and what communion hath light with darkness?',
-    NIV: 'Do not be yoked together with unbelievers. For what do righteousness and wickedness have in common? Or what fellowship can light have with darkness?',
-    AMP: 'Do not be unequally bound together with unbelievers [do not make mismatched alliances with them, inconsistent with your faith]. For what partnership can righteousness have with lawlessness? Or what fellowship has light with darkness?',
-    NLT: 'Don’t team up with those who are unbelievers. How can righteousness be a partner with wickedness? How can light live with darkness?',
-    MSG: "Don't become partners with those who reject God. How can you make a partnership out of right and wrong? That's not partnership; that's war. Is light best friends with dark?"
-  },
-  'Joshua_24_15': {
-    KJV: 'And if it seem evil unto you to serve the LORD, choose you this day whom ye will serve; whether the gods which your fathers served that were on the other side of the flood, or the gods of the Amorites, in whose land ye dwell: but as for me and my house, we will serve the LORD.',
-    NIV: 'But if serving the LORD seems undesirable to you, then choose for yourselves this day whom you will serve, whether the gods your forefathers served beyond the River, or the gods of the Amorites, in whose land you are living. But as for me and my household, we will serve the LORD.',
-    AMP: 'If it is unacceptable in your sight to serve the LORD, choose for yourselves this day whom you will serve: which of the gods which your fathers served that were on the other side of the River, or the gods of the Amorites in whose land you are dwelling; but as for me and my house, we will serve the LORD.',
-    NLT: 'But if you refuse to serve the LORD, then choose today whom you will serve. Would you prefer the gods your ancestors served beyond the Euphrates? Or will it be the gods of the Amorites in whose land you now live? But as for me and my family, we will serve the LORD.',
-    MSG: "If you decide that it's a bad thing to worship GOD, then choose a god you'd rather serve—and do it today. Choose one of the gods your ancestors worshiped on the other side of the Euphrates, or one of the gods of the Amorites in whose land you're now living. As for me and my family, we'll worship GOD."
-  },
-  'John_3_16': {
-    KJV: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
-    NIV: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.',
-    AMP: 'For God so greatly loved and dearly prized the world, that He even gave His [One and] only begotten Son, so that whoever believes and trusts in Him [as Savior and shall not perish, but have eternal life.',
-    NLT: 'For this is how God loved the world: He gave his one and only Son, so that everyone who believes in him will not perish but have eternal life.',
-    MSG: 'This is how much God loved the world: He gave his Son, his one and only Son. And this is why: so that no one need be destroyed; by believing in him, anyone can have a whole and lasting life.'
-  },
-  'Romans_8_28': {
-    KJV: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
-    NIV: 'And we know that in all things God works for the good of those who love him, who have been called according to his purpose.',
-    AMP: 'And we know [with great confidence] that God [who is deeply concerned about us] causes all things to work together [as a plan] for good for those who love God, to those who are called according to His plan and purpose.',
-    NLT: 'And we know that God causes everything to work together for the good of those who love God and are called according to his purpose for them.',
-    MSG: 'That’s why we can be so sure that every detail in our lives of love for God is worked into something good.'
-  },
-  'Philippians_4_13': {
-    KJV: 'I can do all things through Christ which strengtheneth me.',
-    NIV: 'I can do all this through him who gives me strength.',
-    AMP: 'I can do all things [which He has called me to do] through Him who strengthens and empowers me [to fulfill His purpose—I am self-sufficient in Christ’s sufficiency; I am ready for anything and equal to anything through Him who infuses me with inner strength and peace.]',
-    NLT: 'For I can do everything through Christ, who gives me strength.',
-    MSG: 'Whatever I have, wherever I am, I can make it through anything in the One who makes me who I am.'
-  },
-  'Psalms_23_1': {
-    KJV: 'The LORD is my shepherd; I shall not want.',
-    NIV: 'The LORD is my shepherd, I lack nothing.',
-    AMP: 'The LORD is my Shepherd [to feed, to guide and to shield me], I shall not want.',
-    NLT: 'The LORD is my shepherd; I have all that I need.',
-    MSG: 'GOD, my shepherd! I don’t need a thing.'
-  }
-};
+// ---------- operator notices (fallbacks) ----------
 
-// Local storage persistent cache key (v3 ensures previous dirty Strong's cache is invalidated)
-const CACHE_KEY_PREFIX = 'rv_bible_cache_v3_';
+type NoticeListener = (notice: string) => void;
+const noticeListeners = new Set<NoticeListener>();
+const recentNotices = new Map<string, number>();
+const NOTICE_REPEAT_MS = 30000; // don't repeat the same notice on every verse
+
+/** The dashboard subscribes and shows these as toasts. */
+export function subscribeScriptureNotices(fn: NoticeListener): () => void {
+  noticeListeners.add(fn);
+  return () => noticeListeners.delete(fn);
+}
+
+function emitNotice(notice: string) {
+  const last = recentNotices.get(notice) ?? 0;
+  if (Date.now() - last < NOTICE_REPEAT_MS) return;
+  recentNotices.set(notice, Date.now());
+  noticeListeners.forEach((fn) => fn(notice));
+}
+
+// ---------- text clean-up (bolls.life / bundled KJV) ----------
 
 function cleanScriptureText(text: string): string {
   return text
@@ -109,406 +66,511 @@ function cleanScriptureText(text: string): string {
     .trim();
 }
 
-// Memory cache for complete 31,102-verse offline KJV Bible
-let fullOfflineBible: Record<string, Record<string, string[]>> | null = null;
-let loadPromise: Promise<Record<string, Record<string, string[]>> | null> | null = null;
+// ---------- bundled Bibles (public/bibles/<code>.json) ----------
 
-export async function getOfflineKjvChapter(book: string, chapter: number): Promise<Array<{ verse: number; text: string }> | null> {
+type BibleText = Record<string, Record<string, string[]>>;
+const bundledBibles = new Map<string, BibleText>();
+const bundledLoads = new Map<string, Promise<BibleText | null>>();
+
+/** Loads one bundled Bible on first use (~4 MB from the app itself — works with no internet). */
+function loadBundledBible(code: string): Promise<BibleText | null> {
+  const loaded = bundledBibles.get(code);
+  if (loaded) return Promise.resolve(loaded);
+  let job = bundledLoads.get(code);
+  if (!job) {
+    const file = `/bibles/${code.toLowerCase()}.json`;
+    job = (async () => {
+      try {
+        const res = await fetch(file);
+        if (res.ok) {
+          const bible = (await res.json()) as BibleText;
+          bundledBibles.set(code, bible);
+          return bible;
+        }
+        console.warn(`Failed to load ${file}: HTTP ${res.status}`);
+      } catch (err) {
+        console.warn(`Failed to load ${file}:`, err);
+      }
+      return null;
+    })().finally(() => bundledLoads.delete(code));
+    bundledLoads.set(code, job);
+  }
+  return job;
+}
+
+async function getBundledChapterTexts(code: string, book: string, chapter: number): Promise<string[] | null> {
   const normBook = normalizeBibleBook(book);
   if (!normBook) return null;
-
-  if (!fullOfflineBible) {
-    if (!loadPromise) {
-      loadPromise = (async () => {
-        try {
-          const res = await fetch('/bibles/kjv.json');
-          if (res.ok) {
-            fullOfflineBible = await res.json();
-            return fullOfflineBible;
-          }
-        } catch (err) {
-          console.warn('Failed to load /bibles/kjv.json:', err);
-        }
-        return null;
-      })();
-    }
-    await loadPromise;
-  }
-
-  let bookData = fullOfflineBible?.[normBook];
+  const bible = await loadBundledBible(code);
+  let bookData = bible?.[normBook];
   if (!bookData) {
-    const matchedKey = Object.keys(fullOfflineBible || {}).find(k => k.toLowerCase() === normBook.toLowerCase());
-    if (matchedKey) bookData = fullOfflineBible?.[matchedKey];
+    const matchedKey = Object.keys(bible || {}).find((k) => k.toLowerCase() === normBook.toLowerCase());
+    if (matchedKey) bookData = bible?.[matchedKey];
   }
+  const verses = bookData?.[String(chapter)];
+  if (!verses) return null;
+  // kjv.json still carries Strong's numbers and markup; the generated files are clean already (and cleaning
+  // them would wrongly strip real numbers such as "144,000")
+  return code === DEFAULT_TRANSLATION ? verses.map(cleanScriptureText) : verses;
+}
 
-  if (bookData && bookData[String(chapter)]) {
-    const verses = bookData[String(chapter)];
-    return verses.map((text, idx) => ({
-      verse: idx + 1,
-      text: cleanScriptureText(text)
-    }));
-  }
-  return null;
+function getKjvChapterTexts(book: string, chapter: number): Promise<string[] | null> {
+  return getBundledChapterTexts(DEFAULT_TRANSLATION, book, chapter);
+}
+
+export async function getOfflineKjvChapter(book: string, chapter: number): Promise<Array<{ verse: number; text: string }> | null> {
+  const verses = await getKjvChapterTexts(book, chapter);
+  return verses ? verses.map((text, idx) => ({ verse: idx + 1, text })) : null;
 }
 
 export async function getOfflineKjvVerse(book: string, chapter: number, verse: number): Promise<string | null> {
-  const normBook = normalizeBibleBook(book);
-  if (!normBook) return null;
+  const verses = await getKjvChapterTexts(book, chapter);
+  return verses && verse >= 1 && verse <= verses.length ? verses[verse - 1] : null;
+}
 
-  if (!fullOfflineBible) {
-    if (!loadPromise) {
-      loadPromise = (async () => {
-        try {
-          const res = await fetch('/bibles/kjv.json');
-          if (res.ok) {
-            fullOfflineBible = await res.json();
-            return fullOfflineBible;
-          }
-        } catch (err) {
-          console.warn('Failed to load /bibles/kjv.json:', err);
+// ---------- bolls.life ('web' translations) with a validated cache ----------
+
+const WEB_CACHE_PREFIX = 'rv_bible_v4_'; // per chapter: JSON array of verse texts ('' = not fetched yet)
+const OLD_CACHE_PREFIXES = ['rv_bible_cache_v3_', 'rv_bible_cache_v2_', 'rv_bible_cache_'];
+const VERSE_TIMEOUT_MS = 3500; // single verse: typically 0.5–1.4 s
+const CHAPTER_TIMEOUT_MS = 12000; // whole chapter (background only): typically 2–6 s
+const BLOCKED_FOR_MS = 10 * 60 * 1000;
+
+const webChapters = new Map<string, string[]>();
+const chapterPrefetches = new Map<string, Promise<void>>();
+/** Translations whose source served a non-scripture notice: skip them for a while instead of asking again */
+const blockedUntil = new Map<string, number>();
+
+/**
+ * Every key in localStorage, read up front: removing items while walking localStorage.key(i) skips some,
+ * because the browser may reorder what is left.
+ */
+function storageKeys(): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key) keys.push(key);
+  }
+  return keys;
+}
+
+function webKey(code: string, book: string, chapter: number) {
+  return `${WEB_CACHE_PREFIX}${code}_${book}_${chapter}`;
+}
+
+function readWebChapter(code: string, book: string, chapter: number): string[] {
+  const key = webKey(code, book, chapter);
+  const inMemory = webChapters.get(key);
+  if (inMemory) return inMemory;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      const parsed: unknown = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        const verses = parsed.map((v) => (typeof v === 'string' && isPlausibleVerse(v) ? v : ''));
+        webChapters.set(key, verses);
+        return verses;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+/** Chapters and verses of an online translation saved on this computer (they work with no internet) */
+export function savedTranslationStats(code: string): { chapters: number; verses: number } {
+  const prefix = `${WEB_CACHE_PREFIX}${code}_`;
+  const counts = new Map<string, number>();
+  for (const [key, verses] of webChapters) if (key.startsWith(prefix)) counts.set(key, verses.filter(Boolean).length);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(prefix) || counts.has(key)) continue;
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+      if (Array.isArray(parsed)) counts.set(key, parsed.filter((v) => typeof v === 'string' && v).length);
+    }
+  } catch {}
+  const chapters = [...counts.values()].filter((n) => n > 0);
+  return { chapters: chapters.length, verses: chapters.reduce((sum, n) => sum + n, 0) };
+}
+
+/** Saving one more chapter of this book would hold the complete book (Jude, Philemon… after one chapter) */
+function wouldCompleteBook(code: string, book: string): boolean {
+  const chapters = getBookChaptersCount(book);
+  const prefix = `${WEB_CACHE_PREFIX}${code}_${book}_`;
+  const saved = new Set<string>();
+  for (const [key, verses] of webChapters) if (key.startsWith(prefix) && verses.some(Boolean)) saved.add(key);
+  try {
+    for (const key of storageKeys()) if (key.startsWith(prefix) && !saved.has(key) && localStorage.getItem(key)?.match(/"[^"]/)) saved.add(key);
+  } catch {}
+  return chapters > 0 && saved.size + 1 >= chapters;
+}
+
+/** Removes one online translation's saved verses from this computer (e.g. to reset the NASB count) */
+export function clearSavedTranslation(code: string): void {
+  const prefix = `${WEB_CACHE_PREFIX}${code}_`;
+  for (const key of [...webChapters.keys()]) if (key.startsWith(prefix)) webChapters.delete(key);
+  try {
+    for (const key of storageKeys()) {
+      if (key.startsWith(prefix)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+function writeWebVerses(code: string, book: string, chapter: number, entries: Array<[number, string]>) {
+  const key = webKey(code, book, chapter);
+  const cap = getTranslation(code)?.maxStoredVerses;
+  const verses = [...readWebChapter(code, book, chapter)];
+  // A capped translation (Lockman's NASB / AMP) is saved only up to its publisher's limit, and never a whole
+  // book of the Bible; past either, its verses still show (fetched as needed), just not kept
+  if (cap) {
+    const added = entries.filter(([v]) => !verses[v - 1]).length;
+    if (savedTranslationStats(code).verses + added > cap) return;
+    if (!verses.some(Boolean) && wouldCompleteBook(code, book)) return;
+  }
+  for (const [verse, text] of entries) {
+    while (verses.length < verse) verses.push('');
+    verses[verse - 1] = text;
+  }
+  webChapters.set(key, verses);
+  try {
+    localStorage.setItem(key, JSON.stringify(verses));
+  } catch {}
+}
+
+function isBlocked(code: string) {
+  return (blockedUntil.get(code) ?? 0) > Date.now();
+}
+
+function markBlocked(code: string) {
+  blockedUntil.set(code, Date.now() + BLOCKED_FOR_MS);
+  // Anything already cached for it came from the same source — drop it
+  for (const key of [...webChapters.keys()]) if (key.startsWith(`${WEB_CACHE_PREFIX}${code}_`)) webChapters.delete(key);
+  try {
+    for (const key of storageKeys()) {
+      if (key.startsWith(`${WEB_CACHE_PREFIX}${code}_`)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+async function fetchWithTimeout(url: string, ms: number): Promise<Response | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Loads the rest of the chapter in the background so the next verses are instant (and checks it). */
+function prefetchWebChapter(info: TranslationInfo, book: string, chapter: number) {
+  const key = webKey(info.code, book, chapter);
+  if (chapterPrefetches.has(key)) return;
+  const bookNumber = getBookNumber(book);
+  if (!bookNumber || !info.bollsId) return;
+  // A capped translation reads ahead only while the whole chapter still fits under its limit
+  if (info.maxStoredVerses && savedTranslationStats(info.code).verses >= info.maxStoredVerses - 180) return;
+  const job = (async () => {
+    const res = await fetchWithTimeout(`https://bolls.life/get-chapter/${info.bollsId}/${bookNumber}/${chapter}/`, CHAPTER_TIMEOUT_MS);
+    if (!res?.ok) return;
+    const data: unknown = await res.json().catch(() => null);
+    if (!Array.isArray(data)) return;
+    const entries: Array<[number, string]> = data
+      .map((item: { verse?: number; text?: string }) => [Number(item.verse), cleanScriptureText(item.text || '')] as [number, string])
+      .filter(([v]) => v > 0);
+    if (!isPlausibleChapter(entries.map(([, t]) => t))) {
+      markBlocked(info.code);
+      emitNotice(`${info.code} is currently serving something other than scripture — it has been switched off and KJV will be used instead.`);
+      return;
+    }
+    writeWebVerses(info.code, book, chapter, entries);
+  })().finally(() => chapterPrefetches.delete(key));
+  chapterPrefetches.set(key, job);
+}
+
+async function getWebVerse(
+  info: TranslationInfo,
+  book: string,
+  chapter: number,
+  verse: number,
+  timeoutMs = VERSE_TIMEOUT_MS
+): Promise<{ text: string; cached: boolean } | null> {
+  if (isBlocked(info.code)) return null;
+  const cached = readWebChapter(info.code, book, chapter)[verse - 1];
+  if (cached) {
+    prefetchWebChapter(info, book, chapter);
+    return { text: cached, cached: true };
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+
+  const bookNumber = getBookNumber(book);
+  if (!bookNumber || !info.bollsId) return null;
+  prefetchWebChapter(info, book, chapter);
+  const res = await fetchWithTimeout(`https://bolls.life/get-verse/${info.bollsId}/${bookNumber}/${chapter}/${verse}/`, timeoutMs);
+  if (!res?.ok) return null;
+  const data = (await res.json().catch(() => null)) as { text?: string } | null;
+  const text = data?.text ? cleanScriptureText(data.text) : '';
+  if (!isPlausibleVerse(text)) {
+    if (text) {
+      markBlocked(info.code);
+      emitNotice(`${info.code} is currently serving something other than scripture — it has been switched off and KJV will be used instead.`);
+    }
+    return null;
+  }
+  writeWebVerses(info.code, book, chapter, [[verse, text]]);
+  return { text, cached: false };
+}
+
+// ---------- one chapter of any translation ----------
+
+async function getChapterTexts(info: TranslationInfo, book: string, chapter: number): Promise<string[] | null> {
+  if (info.source === 'bundled') return getBundledChapterTexts(info.code, book, chapter);
+  return null; // 'web' translations are fetched verse by verse (much faster than whole chapters)
+}
+
+// ---------- cache housekeeping ----------
+
+/**
+ * Removes the old per-verse cache (it could hold the NIV notice, or WEB text saved under another
+ * translation's name — neither can be told apart now) and any saved chapter that fails the check.
+ */
+export function purgeUnsafeBibleCache(): number {
+  let removed = 0;
+  // A translation saved before its publisher's limit applied here (the AMP, cached since Oct 2026) can hold
+  // more than it may: start it again from nothing, it refills within the limit as it is used
+  for (const t of TRANSLATIONS) {
+    if (t.maxStoredVerses && savedTranslationStats(t.code).verses > t.maxStoredVerses) {
+      clearSavedTranslation(t.code);
+      removed++;
+    }
+  }
+  // Per-computer copies of the free translations (Oct 2026, before they were bundled) — no longer read
+  try {
+    indexedDB.deleteDatabase('rhemaverse_bibles');
+  } catch {}
+  try {
+    for (const key of storageKeys()) {
+      if (OLD_CACHE_PREFIXES.some((p) => key.startsWith(p)) && !key.startsWith(WEB_CACHE_PREFIX)) {
+        localStorage.removeItem(key);
+        removed++;
+      } else if (key.startsWith(WEB_CACHE_PREFIX)) {
+        const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(parsed) || !isPlausibleChapter(parsed.filter((v): v is string => typeof v === 'string'))) {
+          localStorage.removeItem(key);
+          removed++;
         }
-        return null;
-      })();
+      }
     }
-    await loadPromise;
-  }
+  } catch {}
+  return removed;
+}
 
-  let bookData = fullOfflineBible?.[normBook];
-  if (!bookData) {
-    const matchedKey = Object.keys(fullOfflineBible || {}).find(k => k.toLowerCase() === normBook.toLowerCase());
-    if (matchedKey) bookData = fullOfflineBible?.[matchedKey];
-  }
-
-  if (bookData && bookData[String(chapter)]) {
-    const verses = bookData[String(chapter)];
-    if (verse >= 1 && verse <= verses.length) {
-      return verses[verse - 1];
+/** "Clear Bible cache": removes cached internet verses (the built-in Bibles are part of the app). */
+export function clearBibleCache(): number {
+  webChapters.clear();
+  blockedUntil.clear();
+  let removed = 0;
+  try {
+    for (const key of storageKeys()) {
+      if (key.startsWith(WEB_CACHE_PREFIX) || OLD_CACHE_PREFIXES.some((p) => key.startsWith(p))) {
+        localStorage.removeItem(key);
+        removed++;
+      }
     }
-  }
-  return null;
+  } catch {}
+  return removed;
+}
+
+// ---------- public lookups ----------
+
+/** Builds the on-screen verse: the label is ALWAYS the translation the text actually came from. */
+export function verseFromResult(res: VerseResult) {
+  return {
+    id: `${res.book}-${res.chapter}-${res.verse}-${res.translation}`.toLowerCase(),
+    book: res.book,
+    chapter: res.chapter,
+    verse: res.verse,
+    translation: res.translation,
+    // Set only on a KJV stand-in, so stepping to the next verse goes back to what was asked for
+    fallbackFor: res.translation !== res.requestedTranslation ? res.requestedTranslation : undefined,
+    text: res.text
+  };
+}
+
+/** Translation to use when stepping from a verse: the one on screen — or, if that was a stand-in, the one asked for. */
+export function translationToContinue(verse: { translation: string; fallbackFor?: string }): string {
+  return getTranslation(verse.fallbackFor)?.code ?? verse.translation;
 }
 
 export async function fetchScripturePassage(
   book: string,
   chapter: number,
   verse: number,
-  translation: string = 'KJV'
+  translation: string = DEFAULT_TRANSLATION
 ): Promise<VerseResult> {
-  const normTrans = translation.toUpperCase();
+  const requested = translation.toUpperCase();
   const canonicalBook = normalizeBibleBook(book);
+  const base = { chapter, verse, requestedTranslation: requested };
   if (!canonicalBook) {
-    return {
-      book,
-      chapter,
-      verse,
-      translation: normTrans,
-      text: '',
-      source: 'not_found',
-      error: `"${book}" is not a recognized Bible book.`
-    };
+    return { ...base, book, translation: requested, text: '', source: 'not_found', error: `"${book}" is not a recognized Bible book.` };
   }
-
   if (chapter <= 0 || verse <= 0) {
-    return {
-      book: canonicalBook,
-      chapter,
-      verse,
-      translation: normTrans,
-      text: '',
-      source: 'not_found',
-      error: `Invalid citation: ${canonicalBook} ${chapter}:${verse}`
-    };
+    return { ...base, book: canonicalBook, translation: requested, text: '', source: 'not_found', error: `Invalid citation: ${canonicalBook} ${chapter}:${verse}` };
   }
 
-  // Pre-flight validation: check if verse exceeds maximum verses in chapter
-  const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
-  if (offlineChapter && offlineChapter.length > 0 && verse > offlineChapter.length) {
-    return {
-      book: canonicalBook,
-      chapter,
-      verse,
-      translation: normTrans,
-      text: '',
-      source: 'not_found',
-      error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter} (Chapter has only ${offlineChapter.length} verses).`
-    };
-  }
-
-  const verseKey = `${canonicalBook}_${chapter}_${verse}`;
-  const storageKey = `${CACHE_KEY_PREFIX}${verseKey}_${normTrans}`;
-
-  // 1. Check Permanent Local Storage Cache
-  try {
-    const cached = localStorage.getItem(storageKey);
-    if (cached) {
-      return {
-        book: canonicalBook,
-        chapter,
-        verse,
-        translation: normTrans,
-        text: cached,
-        source: 'cache'
-      };
+  // KJV fallback used whenever the requested translation can't be served — labelled KJV, never the requested name
+  const kjvFallback = async (notice: string): Promise<VerseResult> => {
+    const kjv = await getOfflineKjvVerse(canonicalBook, chapter, verse);
+    if (!kjv) {
+      return { ...base, book: canonicalBook, translation: requested, text: '', source: 'not_found', error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.` };
     }
-  } catch {}
-
-  // 2. Direct Offline KJV Match (Instant 0.001s, 0 network)
-  if (normTrans === 'KJV') {
-    const offlineText = await getOfflineKjvVerse(book, chapter, verse);
-    if (offlineText) {
-      try {
-        localStorage.setItem(storageKey, offlineText);
-      } catch {}
-      return {
-        book,
-        chapter,
-        verse,
-        translation: 'KJV',
-        text: offlineText,
-        source: 'offline_bundle'
-      };
-    }
-  }
-
-  // 3. Check Built-in Offline Library for custom verses
-  if (OFFLINE_LIBRARY[verseKey] && OFFLINE_LIBRARY[verseKey][normTrans]) {
-    const text = OFFLINE_LIBRARY[verseKey][normTrans];
-    try {
-      localStorage.setItem(storageKey, text);
-    } catch {}
-    return {
-      book,
-      chapter,
-      verse,
-      translation: normTrans,
-      text,
-      source: 'offline_bundle'
-    };
-  }
-
-  // 4. Primary Cloud Fetch: bolls.life (Coverage for NIV, MSG, AMP, NLT, ESV, NKJV)
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const bookNumber = getBookNumber(canonicalBook);
-      if (bookNumber) {
-        const bollsTrans = ['KJV', 'NIV', 'MSG', 'AMP', 'NLT', 'ESV', 'NKJV'].includes(normTrans)
-          ? normTrans
-          : 'KJV';
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-        const res = await fetch(`https://bolls.life/get-verse/${bollsTrans}/${bookNumber}/${chapter}/${verse}/`, {
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (res.status === 404) {
-          const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
-          if (offlineCanonical) {
-            return {
-              book: canonicalBook,
-              chapter,
-              verse,
-              translation: 'KJV',
-              text: offlineCanonical,
-              source: 'offline_bundle'
-            };
-          }
-          return {
-            book: canonicalBook,
-            chapter,
-            verse,
-            translation: normTrans,
-            text: '',
-            source: 'not_found',
-            error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
-          };
-        }
-
-        if (res.ok) {
-          const data = await res.json();
-          const rawText = data?.text ? cleanScriptureText(data.text) : '';
-          if (rawText) {
-            try {
-              localStorage.setItem(storageKey, rawText);
-            } catch {}
-            return {
-              book: canonicalBook,
-              chapter,
-              verse,
-              translation: normTrans,
-              text: rawText,
-              source: 'cloud_api'
-            };
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Primary Bible API (bolls.life) failed or timed out:', err);
-    }
-
-    // 5. Secondary Cloud Fetch Fallback: bible-api.com
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-      const apiTranslation = normTrans === 'KJV' ? 'kjv' : 'web';
-      const query = encodeURIComponent(`${canonicalBook} ${chapter}:${verse}`);
-      const res = await fetch(`https://bible-api.com/${query}?translation=${apiTranslation}`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-
-      if (res.status === 404) {
-        const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
-        if (offlineCanonical) {
-          return {
-            book: canonicalBook,
-            chapter,
-            verse,
-            translation: 'KJV',
-            text: offlineCanonical,
-            source: 'offline_bundle'
-          };
-        }
-        return {
-          book: canonicalBook,
-          chapter,
-          verse,
-          translation: normTrans,
-          text: '',
-          source: 'not_found',
-          error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
-        };
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        const rawText = data.text ? cleanScriptureText(data.text) : '';
-        if (rawText) {
-          try {
-            localStorage.setItem(storageKey, rawText);
-          } catch {}
-          return {
-            book: canonicalBook,
-            chapter,
-            verse,
-            translation: normTrans,
-            text: rawText,
-            source: 'cloud_api'
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('Secondary Bible API (bible-api.com) failed:', err);
-    }
-  }
-
-  // 6. Fail-Safe Offline Canonical Fallback:
-  // If offline or cloud failed, NEVER show an error to the congregation!
-  // Serve the complete scripture text from the local 31,102-verse Bible.
-  const offlineCanonical = await getOfflineKjvVerse(canonicalBook, chapter, verse);
-  if (offlineCanonical) {
-    return {
-      book: canonicalBook,
-      chapter,
-      verse,
-      translation: normTrans === 'KJV' ? 'KJV' : `${normTrans}`,
-      text: offlineCanonical,
-      source: 'offline_bundle'
-    };
-  }
-
-  // 7. Non-existent verse notice: Return text as empty string so it NEVER projects error to screens
-  return {
-    book: canonicalBook,
-    chapter,
-    verse,
-    translation: normTrans,
-    text: '',
-    source: 'not_found',
-    error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter}.`
+    if (requested !== DEFAULT_TRANSLATION) emitNotice(notice);
+    return { ...base, book: canonicalBook, translation: DEFAULT_TRANSLATION, text: kjv, source: 'offline_bundle', notice: requested !== DEFAULT_TRANSLATION ? notice : undefined };
   };
+
+  const info = getTranslation(requested);
+  if (!info) {
+    return kjvFallback(RETIRED_TRANSLATIONS[requested] ?? `${requested} isn't available in RhemaVerse — showing KJV.`);
+  }
+
+  if (info.source === 'web') {
+    const web = await getWebVerse(info, canonicalBook, chapter, verse);
+    if (web) {
+      return { ...base, book: canonicalBook, translation: info.code, text: web.text, source: web.cached ? 'cache' : 'cloud_api' };
+    }
+    const reason = isBlocked(info.code)
+      ? `${info.code} is currently unavailable from its source`
+      : typeof navigator !== 'undefined' && !navigator.onLine
+      ? `${info.code} needs internet`
+      : `${info.code} didn't respond in time`;
+    return kjvFallback(`${reason} — showing KJV.`);
+  }
+
+  const verses = await getChapterTexts(info, canonicalBook, chapter);
+  if (!verses) {
+    return kjvFallback(`${info.code} couldn't be loaded — showing KJV.`);
+  }
+
+  const text = verses[verse - 1];
+  if (text) {
+    return { ...base, book: canonicalBook, translation: info.code, text, source: 'offline_bundle' };
+  }
+  // Modern translations omit a few verses (e.g. Matthew 17:21) — show KJV for those, say so
+  if (verse <= verses.length || (await getOfflineKjvVerse(canonicalBook, chapter, verse))) {
+    return kjvFallback(`${info.code} has no ${canonicalBook} ${chapter}:${verse} — showing KJV.`);
+  }
+  return { ...base, book: canonicalBook, translation: info.code, text: '', source: 'not_found', error: `Verse ${verse} not found in ${canonicalBook} Chapter ${chapter} (${info.code}).` };
 }
 
 export async function fetchChapterVerses(
   book: string,
   chapter: number,
-  translation: string = 'KJV'
-): Promise<Array<{ verse: number; text: string }>> {
-  const normTrans = translation.toUpperCase();
+  translation: string = DEFAULT_TRANSLATION
+): Promise<{ verses: Array<{ verse: number; text: string }>; translation: string; notice?: string }> {
+  const requested = translation.toUpperCase();
   const canonicalBook = normalizeBibleBook(book);
-  if (!canonicalBook) {
-    return [];
+  if (!canonicalBook) return { verses: [], translation: requested };
+
+  const toList = (texts: string[]) => texts.map((text, idx) => ({ verse: idx + 1, text })).filter((v) => v.text);
+  const info = getTranslation(requested);
+
+  if (info && info.source !== 'web') {
+    const verses = await getChapterTexts(info, canonicalBook, chapter);
+    if (verses) return { verses: toList(verses), translation: info.code };
   }
 
-  // 1. Direct Offline KJV Match (Instant 0ms, complete 100% of verses in chapter)
-  if (normTrans === 'KJV') {
-    const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
-    if (offlineChapter && offlineChapter.length > 0) {
-      return offlineChapter;
-    }
+  if (info?.source === 'web' && !isBlocked(info.code)) {
+    const cached = readWebChapter(info.code, canonicalBook, chapter);
+    const kjvCount = (await getKjvChapterTexts(canonicalBook, chapter))?.length ?? 0;
+    if (cached.filter(Boolean).length >= kjvCount && kjvCount > 0) return { verses: toList(cached), translation: info.code };
+    prefetchWebChapter(info, canonicalBook, chapter);
+    await chapterPrefetches.get(webKey(info.code, canonicalBook, chapter));
+    const fetched = readWebChapter(info.code, canonicalBook, chapter);
+    if (fetched.some(Boolean) && !isBlocked(info.code)) return { verses: toList(fetched), translation: info.code };
   }
 
-  // 2. Cloud API: bolls.life get-chapter endpoint (Coverage for NIV, MSG, AMP, NLT, ESV, NKJV)
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const bookNumber = getBookNumber(canonicalBook);
-      if (bookNumber) {
-        const bollsTrans = ['KJV', 'NIV', 'MSG', 'AMP', 'NLT', 'ESV', 'NKJV'].includes(normTrans)
-          ? normTrans
-          : 'KJV';
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-        const res = await fetch(`https://bolls.life/get-chapter/${bollsTrans}/${bookNumber}/${chapter}/`, {
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            const mapped = data.map((item: any) => {
-              const cleaned = cleanScriptureText(item.text || '');
-              const vNum = Number(item.verse);
-              // Cache individual verse in localStorage for future single-verse lookup
-              try {
-                const storageKey = `${CACHE_KEY_PREFIX}${canonicalBook}_${chapter}_${vNum}_${normTrans}`;
-                localStorage.setItem(storageKey, cleaned);
-              } catch {}
-              return {
-                verse: vNum,
-                text: cleaned
-              };
-            });
-            return mapped;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to fetch full chapter from bolls.life:', err);
-    }
-  }
-
-  // 3. Fallback: Return complete offline KJV chapter so operator is NEVER left with an empty screen
-  const fallbackKjv = await getOfflineKjvChapter(canonicalBook, chapter);
-  if (fallbackKjv && fallbackKjv.length > 0) {
-    return fallbackKjv;
-  }
-
-  return [];
+  // Never leave the operator with an empty chapter: KJV, labelled KJV, with the reason
+  const notice = !info
+    ? RETIRED_TRANSLATIONS[requested] ?? `${requested} isn't available — showing KJV.`
+    : `${info.code} couldn't be loaded for ${canonicalBook} ${chapter} — showing KJV.`;
+  const kjv = await getKjvChapterTexts(canonicalBook, chapter);
+  if (requested !== DEFAULT_TRANSLATION) emitNotice(notice);
+  return { verses: toList(kjv ?? []), translation: DEFAULT_TRANSLATION, notice: requested !== DEFAULT_TRANSLATION ? notice : undefined };
 }
 
 export async function getChapterVersesCount(book: string, chapter: number): Promise<number> {
   const canonicalBook = normalizeBibleBook(book);
   if (!canonicalBook) return 0;
-  const offlineChapter = await getOfflineKjvChapter(canonicalBook, chapter);
-  if (offlineChapter && offlineChapter.length > 0) {
-    return offlineChapter.length;
-  }
-  return 0;
+  return (await getKjvChapterTexts(canonicalBook, chapter))?.length ?? 0;
 }
 
+// ---------- ready before it's asked for ----------
+
+/** Is the whole chapter of this online translation already on this computer? */
+function chapterSaved(code: string, book: string, chapter: number, verseCount: number): boolean {
+  return verseCount > 0 && readWebChapter(code, book, chapter).filter(Boolean).length >= verseCount;
+}
+
+/**
+ * Fetches a chapter in the given online translations in the background, so switching the verse on screen
+ * to any of them is instant (and works if the internet drops later). Built-in translations need nothing.
+ */
+export async function warmChapter(book: string, chapter: number, codes: string[]): Promise<void> {
+  const canonicalBook = normalizeBibleBook(book);
+  if (!canonicalBook || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  const verseCount = (await getKjvChapterTexts(canonicalBook, chapter))?.length ?? 0;
+  for (const code of new Set(codes)) {
+    const info = getTranslation(code);
+    if (info?.source !== 'web' || isBlocked(info.code) || chapterSaved(info.code, canonicalBook, chapter, verseCount)) continue;
+    prefetchWebChapter(info, canonicalBook, chapter);
+  }
+}
+
+/** "Prepare for service": saves one chapter of one online translation; true when it is on this computer. */
+export async function saveChapterForOffline(book: string, chapter: number, code: string): Promise<boolean> {
+  const canonicalBook = normalizeBibleBook(book);
+  const info = getTranslation(code);
+  if (!canonicalBook || !info) return false;
+  if (info.source !== 'web') return true;
+  const verseCount = (await getKjvChapterTexts(canonicalBook, chapter))?.length ?? 0;
+  if (!verseCount) return false;
+  if (!chapterSaved(info.code, canonicalBook, chapter, verseCount)) {
+    prefetchWebChapter(info, canonicalBook, chapter);
+    await chapterPrefetches.get(webKey(info.code, canonicalBook, chapter));
+  }
+  // Modern translations leave out a few verses (e.g. Matthew 17:21), so nearly all is all
+  return readWebChapter(info.code, canonicalBook, chapter).filter(Boolean).length >= verseCount - 2;
+}
+
+export type LiveSwitchResult = { ok: true; result: VerseResult } | { ok: false; reason: string };
+
+/**
+ * The verse on screen in another translation, or the reason it can't be had. Unlike fetchScripturePassage
+ * this never stands in KJV: on screen, the verse already showing beats a translation nobody asked for.
+ */
+export async function fetchForLiveSwitch(book: string, chapter: number, verse: number, code: string, timeoutMs = 8000): Promise<LiveSwitchResult> {
+  const info = getTranslation(code);
+  const canonicalBook = normalizeBibleBook(book);
+  if (!info || !canonicalBook) {
+    return { ok: false, reason: RETIRED_TRANSLATIONS[code.toUpperCase()]?.split(' — ')[0] ?? `${code} isn't available` };
+  }
+  if (info.source === 'web') {
+    if (isBlocked(info.code)) return { ok: false, reason: `${info.code} is unavailable from its source right now` };
+    const web = await getWebVerse(info, canonicalBook, chapter, verse, timeoutMs);
+    if (web) {
+      return {
+        ok: true,
+        result: { book: canonicalBook, chapter, verse, translation: info.code, requestedTranslation: info.code, text: web.text, source: web.cached ? 'cache' : 'cloud_api' }
+      };
+    }
+    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+    return { ok: false, reason: offline ? `${info.code} needs internet (this chapter wasn't saved for offline)` : `${info.code} didn't arrive` };
+  }
+  const result = await fetchScripturePassage(canonicalBook, chapter, verse, info.code);
+  if (result.source === 'not_found' || !result.text || result.translation !== info.code) {
+    return { ok: false, reason: `${info.code} has no ${canonicalBook} ${chapter}:${verse}` };
+  }
+  return { ok: true, result };
+}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ListOrdered, Play, CheckCircle2, ChevronRight, Plus, Clock, Music, Megaphone, BookOpen, Trash2, ArrowRight, ArrowLeft } from 'lucide-react';
+import { ListOrdered, Play, CheckCircle2, ChevronRight, Plus, Clock, Music, Megaphone, BookOpen, Trash2, ArrowRight, ArrowLeft, Flame, Film } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 
 interface ServiceItem {
@@ -7,8 +7,8 @@ interface ServiceItem {
   time: string;
   title: string;
   leader: string;
-  category: 'prayer' | 'worship' | 'announcements' | 'sermon' | 'offering' | 'benediction';
-  moduleTarget?: 'lyrics' | 'announcements' | 'bible' | 'sermon';
+  category: 'prayer' | 'worship' | 'rhapsody' | 'video' | 'announcements' | 'sermon' | 'offering' | 'benediction';
+  moduleTarget?: 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'sermon';
   notes?: string;
 }
 
@@ -40,8 +40,26 @@ const DEFAULT_SERVICE_ORDER: ServiceItem[] = [
     notes: 'Foundation School, Cell Outreach, Midweek Communion'
   },
   {
+    id: 'so-3b',
+    time: '09:48 AM',
+    title: 'Church Promos & Video Broadcast',
+    leader: 'Media Production Team',
+    category: 'video',
+    moduleTarget: 'media',
+    notes: 'Playing upcoming program promos and conference teasers on the main auditorium screen'
+  },
+  {
+    id: 'so-3c',
+    time: '09:52 AM',
+    title: 'Rhapsody of Realities Reading & Proclamation',
+    leader: 'Devotional Reader / Pastor',
+    category: 'rhapsody',
+    moduleTarget: 'rhapsody',
+    notes: 'Reading daily Rhapsody article and reciting the Confession / Prayer together in unison'
+  },
+  {
     id: 'so-4',
-    time: '09:55 AM',
+    time: '10:00 AM',
     title: "Pastor's Sermon & Word Exhortation",
     leader: 'Senior Pastor',
     category: 'sermon',
@@ -69,7 +87,7 @@ const DEFAULT_SERVICE_ORDER: ServiceItem[] = [
 interface ServiceOrderPaneProps {
   state: StudioState;
   updateState: (updater: Partial<StudioState> | ((prev: StudioState) => StudioState)) => void;
-  onNavigateModule: (mod: 'sermon' | 'lyrics' | 'announcements' | 'bible' | 'service') => void;
+  onNavigateModule: (mod: 'sermon' | 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'service') => void;
 }
 
 export const ServiceOrderPane: React.FC<ServiceOrderPaneProps> = ({
@@ -286,10 +304,17 @@ export const ServiceOrderPane: React.FC<ServiceOrderPaneProps> = ({
                   className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow-md"
                 >
                   {currentItem.moduleTarget === 'lyrics' && <Music className="w-4 h-4" />}
+                  {currentItem.moduleTarget === 'rhapsody' && <Flame className="w-4 h-4" />}
+                  {currentItem.moduleTarget === 'media' && <Film className="w-4 h-4" />}
                   {currentItem.moduleTarget === 'announcements' && <Megaphone className="w-4 h-4" />}
                   {currentItem.moduleTarget === 'sermon' && <BookOpen className="w-4 h-4" />}
                   <span>
-                    Jump to {currentItem.moduleTarget === 'lyrics' ? 'Worship Studio' : currentItem.moduleTarget === 'announcements' ? 'Announcements' : 'Voice AI Sermon'}
+                    Jump to {
+                      currentItem.moduleTarget === 'lyrics' ? 'Worship Studio' :
+                      currentItem.moduleTarget === 'rhapsody' ? 'Rhapsody Devotional' :
+                      currentItem.moduleTarget === 'media' ? 'Church Video Media' :
+                      currentItem.moduleTarget === 'announcements' ? 'Announcements' : 'Voice AI Sermon'
+                    }
                   </span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -355,6 +380,8 @@ export const ServiceOrderPane: React.FC<ServiceOrderPaneProps> = ({
               >
                 <option value="prayer">Prayer</option>
                 <option value="worship">Worship & Praise</option>
+                <option value="rhapsody">Rhapsody of Realities Reading</option>
+                <option value="video">Church Promo / Video Broadcast</option>
                 <option value="announcements">Announcements</option>
                 <option value="sermon">Sermon</option>
                 <option value="offering">Tithes & Offering</option>

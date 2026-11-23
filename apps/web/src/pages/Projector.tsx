@@ -1,29 +1,127 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStudioState } from '../stores/studioStore';
-import { Maximize, Minimize, Layers, Tv, Calendar, MapPin, Sparkles, CreditCard, Video, VideoOff, Target } from 'lucide-react';
+import { Maximize, Minimize, Layers, Tv, MapPin, Sparkles, CreditCard, Video, VideoOff, Target, Flame, BookOpen, Film, Volume2, VolumeX, EyeOff, Image as ImageIcon } from 'lucide-react';
 import { LoveWorldRibbon } from '../components/LoveWorldRibbon';
+import { FullScreenScripture } from '../components/FullScreenScripture';
+import { TargetGivingFullScreen } from '../components/TargetGivingFullScreen';
 import { useCameraVideo } from '../hooks/useCameraVideo';
 import { CameraLiveLayer } from '../components/CameraLiveLayer';
 import { formatMoney, getCampaignStats } from '../utils/pledgeUtils';
+import { useMediaSource } from '../hooks/useMediaSource';
+import { createStatusPublisher } from '../services/videoSync';
+import { CoverLayer } from '../components/CoverLayer';
+import { TimerDisplay } from '../components/TimerDisplay';
+import { resolveTimerTitle } from '../utils/timerTitles';
+import { ScreenTransition } from '../components/ScreenTransition';
+import { VideoDeck } from '../components/VideoDeck';
+import { useLiveFeedStream } from '../hooks/useLiveFeedStream';
+import { DEFAULT_TRANSITION } from '../data/transitions';
+import { countExtras } from '../utils/announcementText';
+import { GivingFullScreen } from '../components/GivingFullScreen';
+import { SongFullScreen } from '../components/SongFullScreen';
 
-export const Projector: React.FC = () => {
+const SCREEN_SOUND_KEY = 'rv_screen_sound';
+
+// v2: the default changed from transparent to the slide look (2026-10-29), so old saved values are ignored
+const TRANSPARENT_KEY = 'rv_projector_transparent_v2';
+
+/** Solid key colour behind the strip on the /key output; the switcher removes it (?color=00b140 to change) */
+function readKeyColor(): string {
+  const param = new URLSearchParams(window.location.search).get('color') ?? '';
+  return /^[0-9a-f]{6}$/i.test(param) ? `#${param}` : '#00ff00';
+}
+
+interface ProjectorProps {
+  /**
+   * 'projector' — the auditorium screen, with its own operator buttons.
+   * 'key' — the feed for a hardware switcher's chroma key (Feelworld L4): the strip on solid green so the
+   *   switcher lays it over its camera; videos, fliers and full-screen slides fill the picture; no buttons.
+   */
+  output?: 'projector' | 'key';
+}
+
+export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) => {
+  const isKey = output === 'key';
+  const keyColor = useRef(readKeyColor()).current;
   const { state, updateState } = useStudioState();
   const { activeVerse, activeTemplate, isBlackout, isTextCleared, displayMode } = state;
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(false);
+  const [isControlsHiddenByHotkey, setIsControlsHiddenByHotkey] = useState(false);
+  // The on-air player (the deck below swaps players on a take; this always points at the on-air one)
+  const videoPlayerRef = useRef<HTMLVideoElement | null>(null);
+  const setVideoPlayer = useCallback((el: HTMLVideoElement | null) => {
+    videoPlayerRef.current = el;
+  }, []);
+  const { src: resolvedCoverUrl } = useMediaSource('image', state.activeCover?.id, state.activeCover?.url);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [isTransparentForOBS, setIsTransparentForOBS] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('rv_projector_transparent');
+      const saved = localStorage.getItem(TRANSPARENT_KEY);
       if (saved !== null) return saved === 'true';
     } catch {}
-    return true; // Default 100% transparent across the board
+    return false; // The auditorium sees the slide look; transparency is for OBS (which has /lower-third)
   });
 
   // Direct Live Camera Feed (vMix Video / HDMI Capture Card / Webcam)
+  const cameraOn = Boolean(state.cameraEnabled) && !isKey;
   const { devices: cameraDevices, stream: cameraStream } = useCameraVideo(
-    Boolean(state.cameraEnabled),
+    cameraOn,
     state.selectedCameraId
   );
+
+  // The zonal broadcast captured on the console (reached through the window that opened this one)
+  const feedStream = useLiveFeedStream(Boolean(state.liveFeed?.isOnAir), state.liveFeed?.capturedAt);
+
+  // Per-screen sound switch. Off by default: the console normally carries the sound to the PA.
+  // `/projector?audio=1` turns it on for a screen that needs its own sound (e.g. an overflow-room TV).
+  const [screenSound, setScreenSound] = useState<boolean>(() => {
+    if (new URLSearchParams(window.location.search).get('audio') === '1') return true;
+    try {
+      return localStorage.getItem(SCREEN_SOUND_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleScreenSound = () => {
+    const next = !screenSound;
+    setScreenSound(next);
+    setAudioBlocked(false);
+    try {
+      localStorage.setItem(SCREEN_SOUND_KEY, String(next));
+    } catch {}
+    // This click is a user gesture, so Chrome allows the sound to start right away
+    const el = videoPlayerRef.current;
+    if (el && next && !state.activeVideo?.isMuted) {
+      el.muted = false;
+      if (state.activeVideo?.isPlaying) el.play().catch(() => {});
+    }
+  };
+
+
+
+  // Tell the console whether this screen is playing sound (and whether Chrome blocked it)
+  const screenId = useRef(`screen-${Math.random().toString(36).slice(2, 8)}`).current;
+  useEffect(() => {
+    const status = createStatusPublisher();
+    const send = () => {
+      const el = videoPlayerRef.current;
+      status.publish({
+        outputId: screenId,
+        label: isKey ? 'Switcher key output' : 'Projector screen',
+        soundOn: screenSound,
+        blocked: audioBlocked,
+        playing: Boolean(el && !el.paused && state.activeVideo?.isOnAir),
+        sentAt: Date.now()
+      });
+    };
+    send();
+    const timer = setInterval(send, 2000);
+    return () => {
+      clearInterval(timer);
+      status.close();
+    };
+  }, [screenId, screenSound, audioBlocked, state.activeVideo?.isOnAir]);
 
   // Monitor browser fullscreen state
   useEffect(() => {
@@ -34,19 +132,30 @@ export const Projector: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
-  // Auto-hide control buttons when mouse is idle
+  // Auto-hide control buttons when mouse is idle (2 seconds timeout)
   useEffect(() => {
-    let timeout: NodeJS.Timeout;
+    let timeout: ReturnType<typeof setTimeout>;
     const handleMouseMove = () => {
       setShowControls(true);
       clearTimeout(timeout);
-      timeout = setTimeout(() => setShowControls(false), 2500);
+      timeout = setTimeout(() => setShowControls(false), 2000);
     };
     window.addEventListener('mousemove', handleMouseMove);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       clearTimeout(timeout);
     };
+  }, []);
+
+  // Keyboard shortcut: Press 'H' to completely hide or reveal controls
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'h' || e.key === 'H') {
+        setIsControlsHiddenByHotkey((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   const toggleFullscreen = async () => {
@@ -74,22 +183,50 @@ export const Projector: React.FC = () => {
   }
 
   const isLowerThird = displayMode === 'lower-third';
+  const transition = state.transition ?? DEFAULT_TRANSITION;
+  const showText = !isTextCleared && Boolean(activeVerse);
+  const textKey = showText && activeVerse ? `${activeVerse.id}|${activeVerse.translation}` : 'none';
+  const coverKey = state.activeCover?.isOnAir && resolvedCoverUrl ? `${state.activeCover.id}|${resolvedCoverUrl}` : 'none';
   const isAnnouncement = Boolean(activeVerse?.isAnnouncement);
   const ann = activeVerse?.announcement;
+  // Mirrors the full-screen slide router below: scripture is the fallthrough branch
+  const isScriptureSlide = Boolean(
+    activeVerse &&
+      !activeVerse.isPledgeTracker &&
+      !activeVerse.isTimer &&
+      !(activeVerse.isGiving && activeVerse.givingAccount) &&
+      !(isAnnouncement && ann) &&
+      !(activeVerse.isRhapsody && activeVerse.rhapsodySlide) &&
+      !activeVerse.isSong
+  );
 
   return (
     <div
+      // Key output has no buttons: double-click anywhere goes full screen (F11 works too), hiding Chrome's address bar
+      onDoubleClick={isKey ? () => void toggleFullscreen() : undefined}
+      onClick={() => {
+        if (audioBlocked && videoPlayerRef.current) {
+          videoPlayerRef.current.muted = false;
+          videoPlayerRef.current.volume = state.activeVideo?.volume ?? 1;
+          videoPlayerRef.current.play().catch(() => {});
+          setAudioBlocked(false);
+        }
+      }}
       className={`h-screen w-screen relative select-none overflow-hidden transition-all duration-500 ${
+        showControls && !isControlsHiddenByHotkey && !isKey ? 'cursor-default' : 'cursor-none'
+      } ${
         isLowerThird
           ? 'bg-transparent flex flex-col justify-end'
           : 'flex flex-col items-center justify-center p-3 md:p-6 lg:p-8 max-h-screen'
       }`}
       style={{
-        fontFamily: activeTemplate.fontFamily
+        fontFamily: activeTemplate.fontFamily,
+        // Key output: everything not covered by the strip / video / flier / slide is the key colour
+        ...(isKey ? { backgroundColor: keyColor } : {})
       }}
     >
       {/* 1. Direct Live Camera Feed Layer (vMix Video / HDMI Capture Card / Webcam) */}
-      {state.cameraEnabled && (
+      {cameraOn && (
         <>
           <CameraLiveLayer stream={cameraStream} />
           {/* Subtle contrast gradient for lower-third legibility */}
@@ -97,8 +234,39 @@ export const Projector: React.FC = () => {
         </>
       )}
 
-      {/* 2. Static Background Backdrop Layer (Displays active template when camera is off) */}
-      {!state.cameraEnabled && !isTransparentForOBS && activeTemplate.id !== 'song-ndi' && (
+      {/* 1a. Live feed (the zonal broadcast): full picture, with the strip laid over it */}
+      {feedStream && <CameraLiveLayer stream={feedStream} className="absolute inset-0 z-0 w-full h-full object-contain bg-black pointer-events-none" />}
+
+      {/* 1b. Live Church Promo / Video Broadcast Player Layer */}
+      {/* Two players: the on-air clip and the Preview one already loaded, so takes cross-fade with no gap */}
+      <VideoDeck
+        program={state.activeVideo}
+        standby={state.mediaPreview?.kind === 'video' ? { videoId: state.mediaPreview.id, videoUrl: state.mediaPreview.url } : null}
+        transition={transition}
+        audible={screenSound}
+        followClock
+        onProgramElement={setVideoPlayer}
+        onAudioBlocked={() => setAudioBlocked(true)}
+      />
+
+      {/* Fade to black (FTB): over everything on this screen, fading with the transition's duration */}
+      <div
+        className="absolute inset-0 z-[45] bg-black pointer-events-none"
+        style={{ opacity: state.ftb ? 1 : 0, transition: `opacity ${transition.durationMs}ms ease-in-out` }}
+        aria-hidden
+      />
+
+      {/* 1c. Full-Screen Church Cover / Standby Flier — the top layer: blocks video, camera, scripture
+          and ribbon completely. Only this screen's own operator controls (z-50) sit above it. */}
+      <ScreenTransition contentKey={coverKey} settings={transition} position="absolute" className="inset-0 z-40 pointer-events-none">
+        {coverKey !== 'none' && resolvedCoverUrl && (
+          <CoverLayer src={resolvedCoverUrl} title={state.activeCover?.title || 'Church Standby Cover'} fitMode={state.activeCover?.fitMode} />
+        )}
+      </ScreenTransition>
+
+      {/* 2. Static Background Backdrop Layer (Displays active template when camera, video, and cover are off) */}
+      {/* (key output: no backdrop behind the strip — the key colour must show there) */}
+      {!cameraOn && !feedStream && !state.activeVideo?.isOnAir && !state.activeCover?.isOnAir && !(isKey ? isLowerThird : isTransparentForOBS) && activeTemplate.id !== 'song-ndi' && (
         activeTemplate.backgroundImage ? (
           <>
             <img
@@ -121,12 +289,36 @@ export const Projector: React.FC = () => {
           />
         )
       )}
-      {/* Floating Operator Controls (Fades out when mouse is still) */}
+      {/* Floating Operator Controls (Auto-fades out when mouse is idle) — never on the key output */}
+      {!isKey && (
       <div
         className={`fixed top-4 right-4 z-50 flex items-center gap-2 transition-opacity duration-300 ${
-          showControls || !isFullscreen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          showControls && !isControlsHiddenByHotkey ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        {/* Quick Hide Controls Button */}
+        <button
+          onClick={() => setIsControlsHiddenByHotkey(true)}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-white text-xs border border-slate-700/80 shadow-2xl backdrop-blur-md transition cursor-pointer"
+          title="Hide controls completely (Press 'H' key to unhide anytime)"
+        >
+          <EyeOff className="w-3.5 h-3.5" />
+          <span className="text-[10px] font-mono">Hide (H)</span>
+        </button>
+
+        {/* This screen's own sound switch (the console has a separate one) */}
+        <button
+          onClick={toggleScreenSound}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border shadow-2xl backdrop-blur-md transition cursor-pointer ${
+            screenSound
+              ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60'
+              : 'bg-slate-900/90 text-slate-300 border-slate-700/80 hover:text-white'
+          }`}
+          title="Play video sound from this screen. Leave off when the operator console feeds the PA."
+        >
+          {screenSound ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          <span>{screenSound ? 'Sound ON (this screen)' : 'Sound off (this screen)'}</span>
+        </button>
         {/* Toggle Live Camera (vMix / HDMI / Webcam) */}
         <button
           onClick={() => updateState((prev) => ({ ...prev, cameraEnabled: !prev.cameraEnabled }))}
@@ -164,7 +356,7 @@ export const Projector: React.FC = () => {
               setIsTransparentForOBS((prev) => {
                 const next = !prev;
                 try {
-                  localStorage.setItem('rv_projector_transparent', String(next));
+                  localStorage.setItem(TRANSPARENT_KEY, String(next));
                 } catch {}
                 return next;
               });
@@ -180,6 +372,44 @@ export const Projector: React.FC = () => {
           </button>
         )}
 
+        {/* Active Video Status in Floating Controls */}
+        {state.activeVideo?.isOnAir && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-300 border border-rose-500/60 shadow-2xl backdrop-blur-md">
+            <Film className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+            <span className="text-xs font-black uppercase tracking-wider truncate max-w-[140px]">
+              {state.activeVideo.title || 'Live Video'}
+            </span>
+          </div>
+        )}
+
+        {/* Active Cover Flier Status in Floating Controls */}
+        {state.activeCover?.isOnAir && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-500/60 shadow-2xl backdrop-blur-md">
+            <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="text-xs font-black uppercase tracking-wider truncate max-w-[140px]">
+              {state.activeCover.title || 'Church Flier'}
+            </span>
+          </div>
+        )}
+
+        {/* Browser Autoplay Audio Unblocker */}
+        {audioBlocked && state.activeVideo?.isOnAir && (
+          <button
+            onClick={() => {
+              if (videoPlayerRef.current) {
+                videoPlayerRef.current.muted = false;
+                videoPlayerRef.current.play().catch(() => {});
+                setAudioBlocked(false);
+              }
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-2xl animate-bounce cursor-pointer"
+            title="Click to Enable Video Sound"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Enable Audio</span>
+          </button>
+        )}
+
         {/* Toggle Mode: Lower Third vs Full Screen */}
         <button
           onClick={toggleDisplayMode}
@@ -192,184 +422,38 @@ export const Projector: React.FC = () => {
         {/* 1-Click Go Fullscreen Button */}
         <button
           onClick={toggleFullscreen}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-2xl transition"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-2xl transition cursor-pointer"
         >
           {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
           <span>{isFullscreen ? 'Exit Fullscreen' : '⛶ Go Fullscreen'}</span>
         </button>
       </div>
+      )}
 
       {/* MODE 1: THE SIGNATURE LOVEWORLD ROYAL BROADCAST RIBBON (Bottom of screen) */}
-      {isLowerThird && !isTextCleared && activeVerse && (
-        <div className={`relative z-10 w-full ${state.ribbonHeight === '35%' ? 'h-[35vh] max-h-[35vh]' : 'h-[30vh] max-h-[30vh]'} overflow-hidden flex flex-col justify-end transition-all duration-300`}>
-          <LoveWorldRibbon verse={activeVerse} template={activeTemplate} ribbonHeight={state.ribbonHeight} />
-        </div>
+      {isLowerThird && (
+        <ScreenTransition
+          contentKey={textKey}
+          settings={transition}
+          className={`z-10 w-full shrink-0 overflow-hidden ${state.ribbonHeight === '35%' ? 'h-[35vh] max-h-[35vh]' : 'h-[30vh] max-h-[30vh]'}`}
+          layerClassName="flex flex-col justify-end"
+        >
+          {showText && activeVerse && <LoveWorldRibbon verse={activeVerse} template={activeTemplate} ribbonHeight={state.ribbonHeight} />}
+        </ScreenTransition>
       )}
 
       {/* MODE 2: FULL-SCREEN CINEMATIC SLIDE */}
-      {!isLowerThird && !isTextCleared && activeVerse && (
-        <div className="relative z-10 max-w-6xl w-full h-full max-h-full flex flex-col items-center justify-center text-center animate-fade-in py-1">
+      {!isLowerThird && (
+        <ScreenTransition contentKey={textKey} settings={transition} className="z-10 w-full h-full max-h-full" layerClassName="flex flex-col items-center justify-center">
+        {showText && activeVerse && (
+        <div className={`relative ${isScriptureSlide || activeVerse.isTimer || activeVerse.isSong || activeVerse.isPledgeTracker ? 'max-w-[94vw]' : 'max-w-6xl'} w-full h-full max-h-full flex flex-col items-center justify-center text-center py-1`}>
           {/* A. FULL-SCREEN CINEMATIC TARGET GIVING & PLEDGE TRACKER */}
-          {activeVerse.isPledgeTracker && (activeVerse.pledgeCampaign || state.pledgeCampaign) ? (() => {
-            const camp = activeVerse.pledgeCampaign || state.pledgeCampaign;
-            const campStats = getCampaignStats(camp);
-            const latestPledge = camp.pledges.length > 0 ? camp.pledges[camp.pledges.length - 1] : null;
-
-            return (
-              <div className="w-full max-w-5xl mx-auto h-full max-h-full flex flex-col items-center justify-between py-1 md:py-3 gap-2 md:gap-3 animate-fade-in">
-                {/* Header Tag & Campaign Title */}
-                <div className="space-y-1.5 md:space-y-2 shrink-0">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs md:text-sm font-black uppercase tracking-widest backdrop-blur-md">
-                    <Target className="w-3.5 h-3.5 md:w-4 md:h-4 text-amber-400 animate-pulse" />
-                    <span>Church Target Giving</span>
-                  </span>
-                  <h1 className="text-2xl md:text-4xl lg:text-5xl font-black uppercase tracking-wider text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] line-clamp-2 px-2">
-                    {camp.title}
-                  </h1>
-                  {/* Prominent Bold Vibrant Green Target Goal Banner */}
-                  <div className="pt-0.5">
-                    <span className="inline-block px-4 py-1 rounded-xl bg-emerald-950/90 text-emerald-400 border-2 border-emerald-500/70 text-lg md:text-2xl lg:text-3xl font-mono font-black tracking-wider uppercase shadow-[0_0_24px_rgba(52,211,153,0.4)]">
-                      TARGET GOAL: {formatMoney(camp.targetAmount, camp.currency)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Main Large Numbers: Red when counting down deficit, Green when surpassed */}
-                {camp.mode === 'countdown' ? (
-                  <div className="py-2 flex-1 flex flex-col items-center justify-center space-y-1.5 md:space-y-2 min-h-0">
-                    <span
-                      className={`text-5xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-mono font-black tracking-tight sm:tracking-normal md:tracking-wider leading-none whitespace-nowrap block drop-shadow-[0_8px_32px_rgba(0,0,0,0.95)] ${
-                        campStats.isTargetMet ? 'text-emerald-400 animate-pulse' : 'text-rose-500'
-                      }`}
-                      style={{
-                        textShadow: campStats.isTargetMet
-                          ? '0 0 60px rgba(52, 211, 153, 0.65), 0 8px 32px rgba(0,0,0,0.95)'
-                          : '0 0 60px rgba(244, 63, 94, 0.6), 0 8px 32px rgba(0,0,0,0.95)'
-                      }}
-                    >
-                      {campStats.isTargetMet ? `+${formatMoney(campStats.surplus, camp.currency)}` : formatMoney(campStats.remaining, camp.currency)}
-                    </span>
-                    <p className={`text-base md:text-xl lg:text-2xl font-black uppercase tracking-wider ${campStats.isTargetMet ? 'text-emerald-300' : 'text-rose-400'}`}>
-                      {campStats.isTargetMet ? '🎯 TARGET MET & SURPASSED! GLORY TO GOD!' : 'REMAINING DEFICIT TO MEET TARGET'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="max-w-3xl w-full mx-auto py-2 flex-1 flex flex-col justify-center space-y-3 min-h-0">
-                    <div className="flex items-center justify-between font-mono font-black">
-                      <span className="text-3xl md:text-5xl text-white">
-                        {formatMoney(campStats.totalRaised, camp.currency)}
-                      </span>
-                      <span className="text-2xl md:text-4xl text-amber-400">
-                        {campStats.progressPercent}%
-                      </span>
-                    </div>
-
-                    {/* Grand Progress Bar */}
-                    <div className="w-full h-6 md:h-8 rounded-full bg-slate-950/80 border-2 border-amber-500/50 p-1 overflow-hidden shadow-2xl backdrop-blur-md">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 transition-all duration-700 shadow-[0_0_24px_rgba(251,191,36,0.9)]"
-                        style={{ width: `${Math.min(100, Math.max(3, campStats.progressPercent))}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Footer Stats Strip (Zero pledge counts on screen) */}
-                <div className="grid grid-cols-2 gap-4 max-w-xl w-full mx-auto pt-2 shrink-0 border-t border-white/10">
-                  <div className="p-2.5 md:p-3 rounded-xl bg-slate-950/70 border border-emerald-500/40 text-center">
-                    <span className="text-[10px] md:text-xs uppercase font-bold text-slate-400 block mb-0.5">Target Goal</span>
-                    <span className="text-lg md:text-2xl font-mono font-black text-emerald-400">{formatMoney(camp.targetAmount, camp.currency)}</span>
-                  </div>
-                  <div className="p-2.5 md:p-3 rounded-xl bg-slate-950/70 border border-white/10 text-center">
-                    <span className="text-[10px] md:text-xs uppercase font-bold text-slate-400 block mb-0.5">Total Raised So Far</span>
-                    <span className="text-lg md:text-2xl font-mono font-black text-white">{formatMoney(campStats.totalRaised, camp.currency)}</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })() : activeVerse.isTimer ? (
-            <div className="flex flex-col items-center justify-center text-center max-w-6xl mx-auto py-12 animate-fade-in select-none">
-              {/* Day's Date Header (Date.now() - clean, unboxed text) */}
-              <div className="flex items-center gap-3 text-red-400 font-bold uppercase tracking-widest text-lg md:text-2xl mb-4 select-none">
-                <Calendar className="w-6 h-6 text-red-400" />
-                <span>
-                  {new Date().toLocaleDateString('en-US', {
-                    weekday: 'long',
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric'
-                  }).toUpperCase()}
-                </span>
-              </div>
-
-              {/* Red Digital Studio Countdown Numbers */}
-              <span
-                className={`text-9xl md:text-[14rem] lg:text-[18rem] font-mono font-black tracking-widest leading-none drop-shadow-[0_8px_32px_rgba(0,0,0,0.95)] ${
-                  state.timerSeconds === 0
-                    ? 'text-red-600 animate-pulse'
-                    : state.timerSeconds < 60
-                    ? 'text-red-400 animate-pulse'
-                    : 'text-red-500'
-                }`}
-                style={{
-                  textShadow: '0 0 60px rgba(239, 68, 68, 0.55), 0 8px 32px rgba(0, 0, 0, 0.95)'
-                }}
-              >
-                {state.timerSeconds === 0
-                  ? '00:00'
-                  : `${Math.floor(state.timerSeconds / 60).toString().padStart(2, '0')}:${(state.timerSeconds % 60).toString().padStart(2, '0')}`}
-              </span>
-            </div>
+          {activeVerse.isPledgeTracker && (activeVerse.pledgeCampaign || state.pledgeCampaign) ? (
+            <TargetGivingFullScreen campaign={activeVerse.pledgeCampaign || state.pledgeCampaign} />
+          ) : activeVerse.isTimer ? (
+            <TimerDisplay timerSeconds={state.timerSeconds} title={resolveTimerTitle(state.timerTitle)} />
           ) : activeVerse.isGiving && activeVerse.givingAccount ? (
-            <div className="space-y-6 text-center max-w-4xl mx-auto">
-              {activeVerse.givingAccount.purpose && (
-                <h1 className="text-3xl md:text-5xl lg:text-6xl font-black uppercase tracking-wider text-amber-300 drop-shadow-lg">
-                  {activeVerse.givingAccount.purpose}
-                </h1>
-              )}
-
-              {activeVerse.givingAccount.bankName2 && activeVerse.givingAccount.accountNumber2 ? (
-                /* 2 Account Numbers */
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
-                  <div className="space-y-3">
-                    <p className="text-2xl md:text-4xl font-black uppercase tracking-wider text-slate-100 drop-shadow-md">
-                      {activeVerse.givingAccount.bankName}
-                    </p>
-                    <p className="text-5xl md:text-7xl font-mono font-black text-white tracking-widest drop-shadow-2xl">
-                      {activeVerse.givingAccount.accountNumber}
-                    </p>
-                    <p className="text-xl md:text-3xl font-black uppercase tracking-wider text-slate-200 drop-shadow-md">
-                      {activeVerse.givingAccount.accountName}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <p className="text-2xl md:text-4xl font-black uppercase tracking-wider text-slate-100 drop-shadow-md">
-                      {activeVerse.givingAccount.bankName2}
-                    </p>
-                    <p className="text-5xl md:text-7xl font-mono font-black text-white tracking-widest drop-shadow-2xl">
-                      {activeVerse.givingAccount.accountNumber2}
-                    </p>
-                    <p className="text-xl md:text-3xl font-black uppercase tracking-wider text-slate-200 drop-shadow-md">
-                      {activeVerse.givingAccount.accountName2}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                /* 1 Account Number Line After Line */
-                <div className="space-y-4 pt-2">
-                  <p className="text-3xl md:text-5xl font-black uppercase tracking-wider text-slate-100 drop-shadow-lg">
-                    {activeVerse.givingAccount.bankName}
-                  </p>
-                  <p className="text-7xl md:text-8xl lg:text-9xl font-mono font-black text-white tracking-widest drop-shadow-2xl">
-                    {activeVerse.givingAccount.accountNumber}
-                  </p>
-                  <p className="text-3xl md:text-5xl font-black uppercase tracking-wider text-slate-200 drop-shadow-lg">
-                    {activeVerse.givingAccount.accountName}
-                  </p>
-                </div>
-              )}
-            </div>
+            <GivingFullScreen giving={activeVerse.givingAccount} />
           ) : isAnnouncement && ann ? (
             /* B. ANNOUNCEMENT FULL-SCREEN (ALL CAPS, BOLD & HIGH VISIBILITY) */
             <div className="space-y-6 text-center max-w-4xl mx-auto">
@@ -377,6 +461,11 @@ export const Projector: React.FC = () => {
                 <h1 className="text-4xl md:text-6xl lg:text-7xl font-black text-white tracking-wide uppercase leading-tight drop-shadow-2xl">
                   {ann.title}
                 </h1>
+              )}
+
+              {/* Only the two main boxes filled: the sentence is the slide */}
+              {ann.body && countExtras(ann) === 0 && (
+                <p className="text-3xl md:text-5xl font-bold text-slate-100 leading-snug drop-shadow-md">{ann.body}</p>
               )}
 
               {ann.dateTime && (
@@ -407,40 +496,54 @@ export const Projector: React.FC = () => {
                 </p>
               )}
             </div>
+          ) : activeVerse.isRhapsody && activeVerse.rhapsodySlide ? (
+            /* RHAPSODY OF REALITIES FULL-SCREEN SLIDE */
+            (() => {
+              const slide = activeVerse.rhapsodySlide;
+              const isConfession = slide.type === 'confession';
+              const isAnchor = slide.type === 'anchor';
+
+              return (
+                <div className="space-y-6 text-center max-w-5xl mx-auto px-6 py-4 animate-fade-in">
+                  {slide.reference ? (
+                    <h2 className="text-2xl md:text-4xl font-black uppercase tracking-wider text-amber-300 drop-shadow-md">
+                      {slide.reference}
+                    </h2>
+                  ) : slide.title ? (
+                    <h2 className="text-2xl md:text-4xl font-black uppercase tracking-wider text-amber-300 drop-shadow-md">
+                      {slide.title}
+                    </h2>
+                  ) : null}
+
+                  <p
+                    className={`font-black tracking-wide leading-relaxed drop-shadow-2xl transition-all ${
+                      isConfession
+                        ? 'text-3xl md:text-5xl lg:text-6xl text-amber-100'
+                        : isAnchor
+                        ? 'text-3xl md:text-4xl lg:text-5xl text-white'
+                        : 'text-2xl md:text-4xl lg:text-4xl text-slate-100'
+                    }`}
+                    style={{
+                      textShadow: isConfession
+                        ? '0 0 30px rgba(245, 158, 11, 0.4), 0 4px 16px rgba(0,0,0,0.95)'
+                        : '0 4px 16px rgba(0,0,0,0.9)'
+                    }}
+                  >
+                    {isAnchor ? `"${slide.content}"` : slide.content}
+                  </p>
+                </div>
+              );
+            })()
           ) : activeVerse.isSong ? (
             /* B. WORSHIP SONG SLIDE (Pure lyrics only, zero section headers) */
-            <div className="space-y-4">
-              {(activeVerse.songLines || (activeVerse.text ? activeVerse.text.split('\n') : []))
-                .filter((line) => {
-                  const trimmed = line.trim();
-                  return trimmed && !/^(?:\[|\()?(\bverse\s*\d*|\bchorus\s*\d*|\bpre-?chorus\s*\d*|\bbridge\s*\d*|\bintro\s*\d*|\boutro\s*\d*|\btag\s*\d*|\bhook\s*\d*|\bstanza\s*\d*|\bslide\s*\d*|\brefrain\s*\d*|\binterlude\s*\d*)(?:\:\s*|\s*|\)?|\]?)$/i.test(trimmed);
-                })
-                .map((line, i) => (
-                  <p key={i} className="text-3xl md:text-5xl font-extrabold text-white tracking-wide leading-tight">
-                    {line.trim()}
-                  </p>
-                ))}
-            </div>
+            <SongFullScreen verse={activeVerse} />
           ) : (
             /* C. SCRIPTURE PASSAGE SLIDE */
-            <div className="space-y-4 md:space-y-6 max-w-5xl mx-auto px-4">
-              <h1
-                className="text-3xl md:text-5xl lg:text-6xl font-bold tracking-wide drop-shadow-2xl"
-                style={{ color: activeTemplate.accentColor }}
-              >
-                {activeVerse.book} {activeVerse.chapter}:{activeVerse.verse}{' '}
-                <span className="text-xl md:text-2xl font-sans font-normal opacity-80 text-slate-300">
-                  — {activeVerse.translation}
-                </span>
-              </h1>
-
-              <p className="text-xl md:text-3xl lg:text-4xl text-slate-100 font-medium leading-relaxed drop-shadow-2xl">
-                <sup className="text-lg md:text-xl text-amber-400 font-bold mr-2">{activeVerse.verse}</sup>
-                {activeVerse.text}
-              </p>
-            </div>
+            <FullScreenScripture verse={activeVerse} accentColor={activeTemplate.accentColor} />
           )}
         </div>
+        )}
+        </ScreenTransition>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { detectThematicScripture, ThematicScripture } from '../data/thematicScriptures';
 import { findTopicalMatch, BibleTopic, OPEN_BIBLE_TOPICS } from '../data/openBibleTopical';
+import { TRANSLATIONS } from '../data/translations';
 
 export { detectThematicScripture, findTopicalMatch, OPEN_BIBLE_TOPICS };
 export type { ThematicScripture, BibleTopic };
@@ -77,16 +78,30 @@ export const BOOK_MAP: Record<string, string> = {
   'revelation': 'Revelation', 'revelations': 'Revelation', 'rev': 'Revelation'
 };
 
-const TRANSLATION_MAP: Record<string, string> = {
-  'king james': 'KJV', 'king james version': 'KJV', 'kjv': 'KJV',
-  'new international version': 'NIV', 'new international': 'NIV', 'niv': 'NIV',
-  'amplified': 'AMP', 'amplified bible': 'AMP', 'amp': 'AMP',
-  'new living translation': 'NLT', 'new living': 'NLT', 'nlt': 'NLT',
-  'the message': 'MSG', 'message': 'MSG', 'msg': 'MSG',
-  'english standard version': 'ESV', 'english standard': 'ESV', 'esv': 'ESV',
-  'new king james': 'NKJV', 'new king james version': 'NKJV', 'nkjv': 'NKJV',
-  'american standard': 'ASV', 'asv': 'ASV'
-};
+// Spoken translation names, built from the one translation registry. Matched as WHOLE words, longest
+// first: plain substring matching used to hear "amp" inside "example", switch to The Message on any
+// "the message of…", and turn "new king james" into KJV (because "king james" was checked first).
+// Short codes that are also everyday words or word fragments (yor, ibo, hau, msg) are not spoken triggers.
+const UNSPOKEN_CODES = new Set(['YOR', 'IBO', 'HAU', 'MSG']);
+const TRANSLATION_PHRASES: Array<{ pattern: RegExp; code: string }> = [
+  ...TRANSLATIONS.flatMap((t) => [
+    ...t.spokenNames.map((name) => ({ phrase: name, code: t.code })),
+    ...(UNSPOKEN_CODES.has(t.code) ? [] : [{ phrase: t.code.toLowerCase(), code: t.code }])
+  ]),
+  // Retired translations are still recognised, so the operator is told why they can't be shown
+  { phrase: 'new international version', code: 'NIV' },
+  { phrase: 'new international', code: 'NIV' },
+  { phrase: 'niv', code: 'NIV' },
+  // The Message only when clearly named as a version ("in the message"), never the everyday word
+  { phrase: 'in the message', code: 'MSG' },
+  { phrase: 'from the message', code: 'MSG' }
+]
+  .sort((a, b) => b.phrase.length - a.phrase.length)
+  .map(({ phrase, code }) => ({ pattern: new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')}\\b`, 'i'), code }));
+
+function findSpokenTranslation(text: string): string | undefined {
+  return TRANSLATION_PHRASES.find(({ pattern }) => pattern.test(text))?.code;
+}
 
 export interface ClientParsedScripture {
   book: string;
@@ -164,13 +179,7 @@ export function parseScriptureWithContext(
   const lower = rawText.toLowerCase();
 
   // Detect spoken translation if present
-  let detectedTranslation: string | undefined;
-  for (const [phrase, code] of Object.entries(TRANSLATION_MAP)) {
-    if (lower.includes(phrase)) {
-      detectedTranslation = code;
-      break;
-    }
-  }
+  const detectedTranslation = findSpokenTranslation(lower);
 
   const normalized = normalizeTranscript(rawText);
 
@@ -323,23 +332,13 @@ export function detectTranslationSwitchIntent(rawText: string): string | null {
     /give (?:me|it to me|us)\s+(?:in|from)?\s*([a-z0-9\s]+)/i,
     /(?:read|let's read|let us read|see|let's see)\s+(?:it\s+)?(?:in|from)\s+([a-z0-9\s]+)/i,
     /(?:what does|how does)\s+(?:the\s+)?([a-z0-9\s]+)\s+(?:say|put it)/i,
-    /(?:now|switch to|put it in|change to)\s+(?:the\s+)?([a-z0-9\s]+)/i,
-    /\bin\s+(?:the\s+)?(king james|kjv|amplified|amp|niv|new international|message|msg|nlt|new living|esv|nkjv|asv)\b/i
+    /(?:now|switch to|put it in|change to)\s+(?:the\s+)?([a-z0-9\s']+)/i,
+    /\b(?:in|from)\s+(?:the\s+)?([a-z0-9\s']+)/i
   ];
 
-  for (const pattern of triggerPatterns) {
-    const match = lower.match(pattern);
-    if (match) {
-      const candidate = match[1] || match[0];
-      for (const [phrase, code] of Object.entries(TRANSLATION_MAP)) {
-        if (candidate.includes(phrase) || lower.includes(phrase)) {
-          return code;
-        }
-      }
-    }
-  }
-
-  return null;
+  // A switch needs both a switching phrase AND a translation name, so ordinary speech doesn't trigger it
+  if (!triggerPatterns.some((pattern) => pattern.test(lower))) return null;
+  return findSpokenTranslation(lower) ?? null;
 }
 
 export function detectRecallDirective(rawText: string): boolean {

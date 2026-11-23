@@ -7,6 +7,7 @@ export interface AnnouncementItem {
   venue?: string;
   details?: string[];
   ctaOrContact?: string;
+  body?: string; // Single flowing broadcast sentence
   givingDetails?: {
     bankName: string;
     accountNumber: string;
@@ -19,10 +20,26 @@ export interface AnnouncementItem {
 
 export const SAMPLE_ANNOUNCEMENTS: AnnouncementItem[] = [
   {
+    id: 'ann-0',
+    category: 'FOUNDATION SCHOOL',
+    title: 'THE 3RD QUARTER FOUNDATION SCHOOL GRADUATION CEREMONY',
+    body: 'comes up on Sunday the 11th of October in all our Group churches.',
+    dateTime: 'Sunday the 11th of October',
+    venue: 'All our Group churches',
+    details: [
+      'Formal graduation and certificate awards for all Foundation School students',
+      'Ministration and prayer of impartation with Pastor'
+    ],
+    ctaOrContact: 'All graduating students and group church pastors should take note',
+    active: true,
+    order: 0
+  },
+  {
     id: 'ann-1',
     category: 'SERVICE',
     title: 'MIDWEEK COMMUNION SERVICE',
     subtitle: 'Word, Fellowship & Sacred Communion',
+    body: 'takes place this Wednesday at 6:00 PM in the Main Auditorium and live online across all channels.',
     dateTime: 'WEDNESDAY 26TH OCTOBER 2026, 6:00PM (GMT+1)',
     venue: 'Main Auditorium & Live Online Stream',
     details: [

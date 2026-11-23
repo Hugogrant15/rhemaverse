@@ -22,6 +22,13 @@ export function App() {
       </ErrorBoundary>
     );
   }
+  if (currentPath === '/key') {
+    return (
+      <ErrorBoundary fallbackTitle="Switcher Key Output" isBroadcastView={true}>
+        <Projector output="key" />
+      </ErrorBoundary>
+    );
+  }
   if (currentPath === '/lower-third') {
     return (
       <ErrorBoundary fallbackTitle="Broadcast Lower-Third" isBroadcastView={true}>

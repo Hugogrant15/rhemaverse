@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Settings, X, Mic, Volume2, Globe, Sliders, RotateCcw, Check, Sparkles, Tv } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { confirmDestructiveAction } from '../utils/alerts';
+import { TRANSLATIONS } from '../data/translations';
+import { clearBibleCache } from '../services/bibleService';
+import { BibleTranslationsPanel } from './BibleTranslationsPanel';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -10,8 +13,6 @@ interface SettingsModalProps {
   updateState: (updater: Partial<StudioState> | ((prev: StudioState) => StudioState)) => void;
   audioLevel: number;
 }
-
-const TRANSLATIONS = ['NIV', 'KJV', 'AMP', 'MSG', 'NLT', 'NKJV', 'ASV', 'ESV'];
 const SERVICES = [
   'Sunday Morning 1st Service',
   'Sunday Morning 2nd Service',
@@ -48,7 +49,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   const handleClearCache = () => {
-    localStorage.removeItem('rv_bible_cache_v3_');
+    clearBibleCache();
     setHasCleared(true);
     setTimeout(() => setHasCleared(false), 2500);
   };
@@ -61,7 +62,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
     if (confirmed) {
       localStorage.removeItem('rhemaverse_state');
-      localStorage.removeItem('rv_bible_cache_v3_');
+      clearBibleCache();
       window.location.reload();
     }
   };
@@ -214,22 +215,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <label className="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">
                   Default Bible Translation
                 </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {TRANSLATIONS.map((tr) => (
+                <div className="grid grid-cols-5 gap-2">
+                  {TRANSLATIONS.map((t) => (
                     <button
-                      key={tr}
+                      key={t.code}
                       type="button"
-                      onClick={() => updateState({ selectedTranslation: tr })}
+                      title={t.name}
+                      onClick={() => updateState({ selectedTranslation: t.code })}
                       className={`p-2 rounded-lg border text-center font-bold text-xs transition ${
-                        state.selectedTranslation === tr
+                        state.selectedTranslation === t.code
                           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
                           : 'bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-800 hover:border-slate-400 text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {tr}
+                      {t.code}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">
+                  Bible translations
+                </label>
+                <BibleTranslationsPanel />
               </div>
 
               <div>

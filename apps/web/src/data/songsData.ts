@@ -10,6 +10,8 @@ export interface SongItem {
   title: string;
   artist: string;
   slides: SongSlide[];
+  /** The lyrics exactly as typed or pasted, headings included (the slides are made from this) */
+  lyrics?: string;
 }
 
 export const SAMPLE_SONGS: SongItem[] = [

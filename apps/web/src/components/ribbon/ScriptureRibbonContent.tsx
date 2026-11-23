@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { VerseItem, SlideTemplate } from '../../data/sampleData';
+import { BROADCAST_SHADOW } from './FitArea';
+import { useFitText } from '../../hooks/useFitText';
 
 interface ScriptureRibbonContentProps {
   verse: VerseItem;
@@ -8,97 +10,73 @@ interface ScriptureRibbonContentProps {
   template?: SlideTemplate;
 }
 
-export const ScriptureRibbonContent: React.FC<ScriptureRibbonContentProps> = ({
-  verse,
-  isCompact = false,
-  is35 = false,
-  template
-}) => {
+const LINE_HEIGHT = 1.2;
+// The widest gap between words justifying may make (about twice a normal space); wider and the verse is centred
+const MAX_GAP_EM = 0.6;
+
+/**
+ * A verse on the strip, like the church's own: the reference small in yellow pinned to the top-right corner
+ * ("2 Corinthians 3:18 (KJV)"), the verse in heavy white below it in long lines across the full width,
+ * justified edge to edge (last line centred) — as big as the strip allows at 30% or 35%. Every verse is
+ * shown whole, never split: a long one just comes out smaller. The console's small monitors lay out the same way.
+ */
+export const ScriptureRibbonContent: React.FC<ScriptureRibbonContentProps> = ({ verse, isCompact = false, template }) => {
   const accentColor = template?.accentColor || '#fde047';
-  const text = verse.text || '';
-  const charCount = text.length;
+  const text = (verse.text || '').trim();
+  const reference = `${verse.book} ${verse.chapter}:${verse.verse}${verse.endVerse && verse.endVerse > verse.verse ? `-${verse.endVerse}` : ''}`;
 
-  // Dedicated line-aware responsive typography scale for Scripture & Songs
-  const getScriptureFontSize = () => {
-    if (isCompact) {
-      if (charCount > 180) {
-        return is35
-          ? 'text-[9.5px] md:text-[10px] font-bold leading-tight'
-          : 'text-[8px] md:text-[9px] font-bold leading-tight';
-      }
-      if (charCount > 120) {
-        return is35
-          ? 'text-[10.5px] md:text-[11.5px] font-bold leading-tight'
-          : 'text-[9px] md:text-[10px] font-bold leading-tight';
-      }
-      return is35
-        ? 'text-xs md:text-sm font-extrabold leading-snug'
-        : 'text-[10px] md:text-xs font-bold leading-tight';
-    }
+  const { boxRef, textRef, fontPx } = useFitText<HTMLDivElement, HTMLParagraphElement>(text, {
+    // The largest size, so a very short verse ("Jesus wept.") doesn't fill the strip with one giant word
+    maxRatio: 0.38,
+    minPx: isCompact ? 5 : 12
+  });
 
-    // Full Projector / OBS Stream mode
-    if (is35) {
-      // 35% Height gives extra vertical headroom
-      if (charCount > 260) return 'text-sm md:text-lg lg:text-xl xl:text-2xl leading-snug font-extrabold';
-      if (charCount > 180) return 'text-base md:text-xl lg:text-2xl xl:text-3xl leading-snug font-extrabold';
-      if (charCount > 110) return 'text-lg md:text-2xl lg:text-3xl xl:text-4xl leading-snug font-extrabold';
-      if (charCount > 60) return 'text-xl md:text-3xl lg:text-4xl xl:text-5xl leading-snug font-black';
-      return 'text-2xl md:text-4xl lg:text-5xl xl:text-6xl leading-tight font-black';
+  // Justify only when it keeps the word gaps tight: measure each line's words, work out the gap justifying
+  // would need, and centre the verse instead if any line would need a wide one. Word widths and line breaks
+  // don't depend on the alignment, so the answer is the same either way (no flip-flopping).
+  const [justify, setJustify] = useState(true);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    const node = el?.firstChild;
+    if (!el || !fontPx || !node || node.nodeType !== Node.TEXT_NODE) return;
+    const range = document.createRange();
+    const lines = new Map<number, { words: number; width: number }>();
+    for (const m of text.matchAll(/\S+/g)) {
+      range.setStart(node, m.index ?? 0);
+      range.setEnd(node, (m.index ?? 0) + m[0].length);
+      const r = range.getBoundingClientRect();
+      const key = Math.round(r.top / (fontPx * LINE_HEIGHT * 0.5));
+      const line = lines.get(key) ?? { words: 0, width: 0 };
+      lines.set(key, { words: line.words + 1, width: line.width + r.width });
     }
-
-    // 30% Standard Broadcast Height
-    if (charCount > 260) return 'text-xs md:text-base lg:text-lg xl:text-xl leading-snug font-extrabold';
-    if (charCount > 180) return 'text-sm md:text-lg lg:text-xl xl:text-2xl leading-snug font-extrabold';
-    if (charCount > 110) return 'text-base md:text-xl lg:text-2xl xl:text-3xl leading-snug font-extrabold';
-    if (charCount > 60) return 'text-lg md:text-2xl lg:text-3xl xl:text-4xl leading-snug font-black';
-    return 'text-xl md:text-3xl lg:text-4xl xl:text-5xl leading-tight font-black';
-  };
-
-  // Scaled reference header font size (John 3:16 KJV)
-  const getReferenceFontSize = () => {
-    if (isCompact) {
-      return is35 ? 'text-[10.5px] md:text-xs' : 'text-[9px] md:text-[10px]';
-    }
-    if (charCount > 160) {
-      return is35 ? 'text-sm md:text-base lg:text-lg' : 'text-xs md:text-sm lg:text-base';
-    }
-    return is35 ? 'text-base md:text-xl lg:text-2xl' : 'text-sm md:text-lg lg:text-xl';
-  };
+    // The last line is centred, never stretched, so it doesn't count
+    const stretched = [...lines.values()].slice(0, -1);
+    const widestGap = Math.max(0, ...stretched.map((l) => (l.words > 1 ? (el.clientWidth - l.width) / (l.words - 1) : Infinity)));
+    setJustify(stretched.length > 0 && widestGap <= fontPx * MAX_GAP_EM);
+  }, [fontPx, text, textRef]);
 
   return (
-    <div className="w-full h-full flex flex-col justify-center items-center text-center overflow-hidden">
-      <div className={`flex items-center justify-center gap-2 ${isCompact ? 'mb-0.5' : is35 ? 'mb-1.5' : 'mb-1'}`}>
-        <span
-          className={`font-black uppercase tracking-wider transition-all ${getReferenceFontSize()}`}
-          style={{ color: accentColor }}
-        >
-          {verse.book} {verse.chapter}:{verse.verse}
-        </span>
-        <span
-          className={`rounded font-bold uppercase transition-all ${
-            isCompact
-              ? is35
-                ? 'text-[8.5px] px-1 py-0.2'
-                : 'text-[7.5px] px-1 py-0.2'
-              : is35
-              ? 'text-xs md:text-sm px-2 py-0.5'
-              : 'text-[11px] md:text-xs px-1.5 py-0.5'
-          }`}
+    <div className="w-full h-full flex flex-col px-[1.5%] pt-[0.3%] pb-[0.6%]" style={{ containerType: 'size' }}>
+      <p
+        className="shrink-0 text-right font-black tracking-wide leading-none"
+        style={{ color: accentColor, fontSize: '14cqh', textShadow: BROADCAST_SHADOW }}
+      >
+        {reference} ({verse.translation})
+      </p>
+      <div ref={boxRef} className="flex-1 min-h-0 pt-[0.8%] flex items-center justify-center overflow-hidden">
+        <p
+          ref={textRef}
+          className="w-full font-black text-white tracking-wide"
           style={{
-            background: `${accentColor}25`,
-            color: accentColor,
-            border: `1px solid ${accentColor}50`
+            lineHeight: LINE_HEIGHT,
+            textShadow: BROADCAST_SHADOW,
+            textAlign: justify ? 'justify' : 'center',
+            textAlignLast: 'center',
+            // No lone word on the last line
+            textWrap: 'pretty'
           }}
         >
-          {verse.translation}
-        </span>
-      </div>
-
-      <div className="w-full max-w-5xl mx-auto">
-        <p
-          className={`font-extrabold text-white tracking-wide ${getScriptureFontSize()}`}
-        >
-          {text.trim()}
+          {text}
         </p>
       </div>
     </div>

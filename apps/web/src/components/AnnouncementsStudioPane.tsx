@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Megaphone, Plus, Search, Play, ArrowRight, ArrowLeft, RotateCw, 
-  CreditCard, X, Trash2, Edit3, Copy, Check
+  CreditCard, X, Trash2, Edit3, Copy, Check, ChevronRight
 } from 'lucide-react';
 import { SAMPLE_ANNOUNCEMENTS, AnnouncementItem } from '../data/sampleAnnouncements';
 import { GivingAccount } from '../data/sampleData';
 import { StudioState, DEFAULT_GIVING_ACCOUNTS } from '../stores/studioStore';
 import { LoveWorldRibbon } from './LoveWorldRibbon';
 import { confirmDestructiveAction, confirmSaveAction, showSuccessToast } from '../utils/alerts';
+import { announcementLiveText, countExtras, realTitle, stripSentence } from '../utils/announcementText';
+import { DEFAULT_GIVING_TITLE, ESPEES_BANK_LABEL, defaultGivingTitle, givingLines, givingLiveText, givingTitle, isEspees } from '../utils/givingText';
+import { ScreenMonitor } from './ScreenMonitor';
+import { VerseItem } from '../data/sampleData';
 
 interface AnnouncementsStudioPaneProps {
   state: StudioState;
@@ -16,6 +20,7 @@ interface AnnouncementsStudioPaneProps {
 
 const STORAGE_KEY_ANN = 'rhemaverse_custom_announcements';
 const STORAGE_KEY_GIVING = 'rhemaverse_custom_giving_accounts';
+const ESPEES_ADDED_FLAG = 'rhemaverse_espees_placeholder_added';
 
 export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = ({ state, updateState }) => {
   // Master Tab: 'announcements' vs 'giving'
@@ -28,10 +33,15 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       if (saved) {
         const parsed: AnnouncementItem[] = JSON.parse(saved);
         return parsed.map((a) => {
-          if (a.id === 'ann-1' && a.dateTime?.includes('Wednesday · 6:00 PM')) {
-            return { ...a, dateTime: 'WEDNESDAY 26TH OCTOBER 2026, 6:00PM (GMT+1)' };
+          let updated = { ...a };
+          // Clean up any legacy default placeholder titles
+          if (updated.title && updated.title.trim().toUpperCase() === 'CHURCH ANNOUNCEMENT') {
+            updated.title = undefined;
           }
-          return a;
+          if (a.id === 'ann-1' && a.dateTime?.includes('Wednesday · 6:00 PM')) {
+            updated = { ...updated, dateTime: 'WEDNESDAY 26TH OCTOBER 2026, 6:00PM (GMT+1)' };
+          }
+          return updated;
         });
       }
     } catch (e) {
@@ -46,7 +56,17 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   const [givingAccounts, setGivingAccounts] = useState<GivingAccount[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_GIVING);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const list: GivingAccount[] = JSON.parse(saved);
+        const placeholder = DEFAULT_GIVING_ACCOUNTS.find((g) => isEspees(g));
+        if (placeholder && !localStorage.getItem(ESPEES_ADDED_FLAG) && !list.some((g) => isEspees(g))) {
+          const withEspees = [...list, placeholder];
+          localStorage.setItem(STORAGE_KEY_GIVING, JSON.stringify(withEspees));
+          localStorage.setItem(ESPEES_ADDED_FLAG, '1');
+          return withEspees;
+        }
+        return list;
+      }
     } catch (e) {
       console.error(e);
     }
@@ -62,25 +82,30 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   const [isAutoLooping, setIsAutoLooping] = useState(false);
   const [loopIntervalSec, setLoopIntervalSec] = useState<number>(8);
   const [progressPercent, setProgressPercent] = useState<number>(0);
-  const loopTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Announcement Modal State (Every field optional)
   const [showAnnModal, setShowAnnModal] = useState(false);
   const [editingAnn, setEditingAnn] = useState<AnnouncementItem | null>(null);
   const [formTitle, setFormTitle] = useState('');
-  const [formSubtitle, setFormSubtitle] = useState('');
+  const [formBody, setFormBody] = useState('');
+  const [showExtras, setShowExtras] = useState(false);
   const [formDateTime, setFormDateTime] = useState('');
   const [formVenue, setFormVenue] = useState('');
   const [formDetails, setFormDetails] = useState('');
   const [formCta, setFormCta] = useState('');
 
-  // Giving Account Modal State (ONLY Purpose, Bank Name, Account Number, Account Name + Optional 2nd Account)
+  // Giving Account Modal State (Account Name on top, Account Number, Bank + Optional 2nd Account)
   const [showGivingModal, setShowGivingModal] = useState(false);
   const [editingGiving, setEditingGiving] = useState<GivingAccount | null>(null);
-  const [givingPurpose, setGivingPurpose] = useState('');
   const [givingBank, setGivingBank] = useState('');
   const [givingAccountNum, setGivingAccountNum] = useState('');
   const [givingAccountName, setGivingAccountName] = useState('');
+  // The plate's title tab, and plate vs the older full-width band
+  const [givingPlateHeading, setGivingPlateHeading] = useState(DEFAULT_GIVING_TITLE);
+  const [givingStyle, setGivingStyle] = useState<'plate' | 'band'>('plate');
+  const [givingKind, setGivingKind] = useState<'bank' | 'espees'>('bank');
+  const espeesForm = givingKind === 'espees';
   
   // 2nd Account toggle & inputs
   const [hasSecondAccount, setHasSecondAccount] = useState(false);
@@ -115,6 +140,8 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   // Push announcement to live broadcast
   const handlePushAnnLive = (ann: AnnouncementItem) => {
     setSelectedAnnId(ann.id);
+    const displayText = announcementLiveText(ann);
+
     updateState({
       activeVerse: {
         id: `announcement-${ann.id}`,
@@ -123,7 +150,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
         verse: 1,
         translation: 'ANNOUNCEMENT',
         confidence: 100,
-        text: ann.title || ann.subtitle || (ann.details && ann.details[0]) || 'CHURCH ANNOUNCEMENT',
+        text: displayText,
         isAnnouncement: true,
         announcement: ann
       },
@@ -136,22 +163,8 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   // Push church giving account to live broadcast
   const handlePushGivingLive = (giving: GivingAccount) => {
     setSelectedGivingId(giving.id);
-    const summaryText = giving.bankName2 && giving.accountNumber2
-      ? `${giving.purpose} · ${giving.bankName}: ${giving.accountNumber} | ${giving.bankName2}: ${giving.accountNumber2}`
-      : `${giving.purpose} · ${giving.bankName}: ${giving.accountNumber} (${giving.accountName})`;
-
     updateState({
-      activeVerse: {
-        id: `giving-${giving.id}`,
-        book: 'CHURCH GIVING',
-        chapter: 1,
-        verse: 1,
-        translation: 'GIVING',
-        confidence: 100,
-        text: summaryText,
-        isGiving: true,
-        givingAccount: giving
-      },
+      activeVerse: { ...givingVerse(giving), id: `giving-${giving.id}` },
       isOnAir: true,
       isTextCleared: false,
       isBlackout: false
@@ -245,8 +258,9 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   const openAnnModal = (item?: AnnouncementItem) => {
     if (item) {
       setEditingAnn(item);
-      setFormTitle(item.title || '');
-      setFormSubtitle(item.subtitle || '');
+      const isGeneric = !item.title || item.title.trim().toUpperCase() === 'CHURCH ANNOUNCEMENT' || item.title.trim().toUpperCase() === 'ANNOUNCEMENT';
+      setFormTitle(isGeneric ? '' : (item.title || ''));
+      setFormBody(item.body || '');
       setFormDateTime(item.dateTime || '');
       setFormVenue(item.venue || '');
       setFormDetails(item.details ? item.details.join('\n') : '');
@@ -254,12 +268,13 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
     } else {
       setEditingAnn(null);
       setFormTitle('');
-      setFormSubtitle('');
+      setFormBody('');
       setFormDateTime('');
       setFormVenue('');
       setFormDetails('');
       setFormCta('');
     }
+    setShowExtras(false);
     setShowAnnModal(true);
   };
 
@@ -270,13 +285,16 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       .map(d => d.trim())
       .filter(Boolean);
 
-    const finalTitle = formTitle.trim() || formSubtitle.trim() || detailsArray[0] || 'CHURCH ANNOUNCEMENT';
+    // If user deleted or emptied headline, keep it empty (never force "CHURCH ANNOUNCEMENT")
+    const trimmedTitle = formTitle.trim();
+    const finalTitle = trimmedTitle && trimmedTitle.toUpperCase() !== 'CHURCH ANNOUNCEMENT' ? trimmedTitle : undefined;
+    const confirmName = finalTitle || formBody.trim() || 'Announcement';
 
     if (editingAnn) {
       // Reconfirmation via SweetAlert2
       const confirmed = await confirmSaveAction({
         title: 'Save Announcement Changes?',
-        text: `Do you want to save the updates to "${finalTitle}"? If currently live on air, it will immediately reflect on all broadcast screens.`,
+        text: `Do you want to save the updates to "${confirmName}"? If currently live on air, it will immediately reflect on all broadcast screens.`,
         confirmButtonText: 'Yes, Save Changes',
         cancelButtonText: 'Cancel'
       });
@@ -285,7 +303,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       const updatedAnnItem: AnnouncementItem = {
         ...editingAnn,
         title: finalTitle,
-        subtitle: formSubtitle.trim() || undefined,
+        body: formBody.trim() || undefined,
         dateTime: formDateTime.trim() || undefined,
         venue: formVenue.trim() || undefined,
         details: detailsArray,
@@ -305,10 +323,12 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
         state.activeVerse?.isAnnouncement &&
         (state.activeVerse.announcement?.id === editingAnn.id || state.activeVerse.id === `announcement-${editingAnn.id}`)
       ) {
+        const liveText = announcementLiveText(updatedAnnItem);
+
         updateState({
           activeVerse: {
             ...state.activeVerse,
-            text: updatedAnnItem.title || updatedAnnItem.subtitle || (updatedAnnItem.details && updatedAnnItem.details[0]) || 'CHURCH ANNOUNCEMENT',
+            text: liveText,
             announcement: updatedAnnItem
           }
         });
@@ -319,7 +339,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       const newAnn: AnnouncementItem = {
         id: `ann-${Date.now()}`,
         title: finalTitle,
-        subtitle: formSubtitle.trim() || undefined,
+        body: formBody.trim() || undefined,
         dateTime: formDateTime.trim() || undefined,
         venue: formVenue.trim() || undefined,
         details: detailsArray,
@@ -365,14 +385,17 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
     }
   };
 
-  // --- Giving Modal Handlers (ONLY Purpose, Bank Name, Account Number, Account Name) ---
+  // --- Giving Modal Handlers (Account Name, Account Number, Bank) ---
   const openGivingModal = (acc?: GivingAccount) => {
     if (acc) {
       setEditingGiving(acc);
-      setGivingPurpose(acc.purpose || '');
       setGivingBank(acc.bankName || '');
       setGivingAccountNum(acc.accountNumber || '');
-      setGivingAccountName(acc.accountName || '');
+      // Older accounts kept the top line in "purpose"
+      setGivingAccountName(givingTitle(acc));
+      setGivingPlateHeading(acc.title || defaultGivingTitle(acc));
+      setGivingStyle(acc.style === 'band' ? 'band' : 'plate');
+      setGivingKind(isEspees(acc) ? 'espees' : 'bank');
 
       if (acc.bankName2 && acc.accountNumber2) {
         setHasSecondAccount(true);
@@ -387,10 +410,12 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       }
     } else {
       setEditingGiving(null);
-      setGivingPurpose('Tithes & General Offerings');
-      setGivingBank('Zenith Bank');
+      setGivingBank('');
       setGivingAccountNum('');
-      setGivingAccountName('Rhema Global Church');
+      setGivingAccountName('');
+      setGivingPlateHeading(DEFAULT_GIVING_TITLE);
+      setGivingStyle('plate');
+      setGivingKind('bank');
       setHasSecondAccount(false);
       setGivingBank2('');
       setGivingAccountNum2('');
@@ -401,11 +426,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
 
   const handleSaveGivingModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!givingAccountNum.trim()) return;
-
-    const bankName2 = hasSecondAccount && givingBank2.trim() ? givingBank2.trim() : undefined;
-    const accountNumber2 = hasSecondAccount && givingAccountNum2.trim() ? givingAccountNum2.trim() : undefined;
-    const accountName2 = hasSecondAccount && givingAccountName2.trim() ? givingAccountName2.trim() : undefined;
+    if (!draftGiving.accountNumber || !draftGiving.accountName || !draftGiving.bankName) return;
 
     if (editingGiving) {
       const confirmed = await confirmSaveAction({
@@ -416,16 +437,8 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
       });
       if (!confirmed) return;
 
-      const updatedGivingItem: GivingAccount = {
-        ...editingGiving,
-        purpose: givingPurpose.trim() || 'Tithes & Offerings',
-        bankName: givingBank.trim() || 'Church Bank',
-        accountNumber: givingAccountNum.trim(),
-        accountName: givingAccountName.trim() || 'Church Account',
-        bankName2,
-        accountNumber2,
-        accountName2
-      };
+      // The old "purpose" label is dropped: the account name is now the top line
+      const updatedGivingItem: GivingAccount = { ...draftGiving, id: editingGiving.id };
 
       const updated = givingAccounts.map(g => {
         if (g.id === editingGiving.id) {
@@ -443,7 +456,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
         updateState({
           activeVerse: {
             ...state.activeVerse,
-            text: `${updatedGivingItem.purpose} · ${updatedGivingItem.bankName}: ${updatedGivingItem.accountNumber}`,
+            text: givingLiveText(updatedGivingItem),
             givingAccount: updatedGivingItem
           }
         });
@@ -451,16 +464,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
 
       showSuccessToast('Giving account updated!');
     } else {
-      const newAcc: GivingAccount = {
-        id: `give-${Date.now()}`,
-        purpose: givingPurpose.trim() || 'Tithes & Offerings',
-        bankName: givingBank.trim() || 'Church Bank',
-        accountNumber: givingAccountNum.trim(),
-        accountName: givingAccountName.trim() || 'Church Account',
-        bankName2,
-        accountNumber2,
-        accountName2
-      };
+      const newAcc: GivingAccount = { ...draftGiving, id: `give-${Date.now()}` };
       const updated = [...givingAccounts, newAcc];
       saveGivingAccounts(updated);
       setSelectedGivingId(newAcc.id);
@@ -507,6 +511,63 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   };
 
   // Filtered lists
+  // An announcement as the item the screens render (previews use the same renderer as the screens)
+  const announcementVerse = (ann: AnnouncementItem): VerseItem => ({
+    id: `preview-${ann.id}`,
+    book: 'ANNOUNCEMENTS',
+    chapter: 1,
+    verse: 1,
+    translation: 'ANNOUNCEMENT',
+    confidence: 100,
+    text: announcementLiveText(ann),
+    isAnnouncement: true,
+    announcement: ann
+  });
+
+  // What the editor would save, so its strip preview updates as the operator types
+  const draftAnn: AnnouncementItem = {
+    id: editingAnn?.id ?? 'draft',
+    title: formTitle.trim() || undefined,
+    body: formBody.trim() || undefined,
+    dateTime: formDateTime.trim() || undefined,
+    venue: formVenue.trim() || undefined,
+    details: formDetails.split('\n').map((d) => d.trim()).filter(Boolean),
+    ctaOrContact: formCta.trim() || undefined,
+    active: true,
+    order: 0
+  };
+
+  // An offering account as the item the screens render
+  const givingVerse = (g: GivingAccount): VerseItem => ({
+    id: `preview-giving-${g.id}`,
+    book: 'CHURCH GIVING',
+    chapter: 1,
+    verse: 1,
+    translation: 'GIVING',
+    confidence: 100,
+    text: givingLiveText(g),
+    isGiving: true,
+    givingAccount: g
+  });
+
+  // What the giving editor would save, so its strip preview updates as the operator types
+  const bank1 = espeesForm ? ESPEES_BANK_LABEL : givingBank.trim();
+  const bank2 = espeesForm ? ESPEES_BANK_LABEL : givingBank2.trim();
+  const secondOn = hasSecondAccount && Boolean(givingAccountNum2.trim() && bank2);
+  const draftGiving: GivingAccount = {
+    id: editingGiving?.id ?? 'draft',
+    accountName: givingAccountName.trim(),
+    accountNumber: givingAccountNum.trim(),
+    bankName: bank1,
+    accountName2: secondOn ? givingAccountName2.trim() || undefined : undefined,
+    accountNumber2: secondOn ? givingAccountNum2.trim() : undefined,
+    bankName2: secondOn ? bank2 : undefined,
+    // Saved only when they differ from the defaults
+    title: givingPlateHeading.trim() && givingPlateHeading.trim() !== defaultGivingTitle({ kind: givingKind }) ? givingPlateHeading.trim() : undefined,
+    style: givingStyle === 'band' ? 'band' : undefined,
+    kind: espeesForm ? 'espees' : undefined
+  };
+
   const filteredAnnouncements = announcements.filter((a) => {
     const q = annSearch.toLowerCase();
     const titleMatch = (a.title || '').toLowerCase().includes(q);
@@ -518,10 +579,9 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
   const filteredGiving = givingAccounts.filter((g) => {
     const q = givingSearch.toLowerCase();
     return (
-      g.purpose.toLowerCase().includes(q) ||
+      givingTitle(g).toLowerCase().includes(q) ||
       g.bankName.toLowerCase().includes(q) ||
       g.accountNumber.includes(q) ||
-      g.accountName.toLowerCase().includes(q) ||
       (g.bankName2 && g.bankName2.toLowerCase().includes(q)) ||
       (g.accountNumber2 && g.accountNumber2.includes(q))
     );
@@ -639,25 +699,17 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
                       )}
                     </div>
 
-                    {/* Clean text lines: Title, Date, Venue */}
+                    {/* Clean text lines: Title, Date, Venue, or Broadcast Sentence */}
                     <h3 className="text-xs font-bold text-slate-100 mt-1 line-clamp-1">
-                      {ann.title || ann.subtitle || 'Church Announcement'}
+                      {realTitle(ann) ?? 'Untitled announcement'}
                     </h3>
 
-                    {ann.dateTime && (
-                      <p className="text-[10px] text-amber-300 font-medium mt-0.5 truncate">
-                        {ann.dateTime}
-                      </p>
-                    )}
-
-                    {ann.venue && (
-                      <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                        {ann.venue}
-                      </p>
+                    {stripSentence(ann) && (
+                      <p className="text-[10px] text-slate-300 font-medium mt-0.5 line-clamp-2">{stripSentence(ann)}</p>
                     )}
 
                     <div className="mt-1.5 pt-1.5 border-t border-slate-800/60 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>{(ann.details || []).length} points</span>
+                      <span>{countExtras(ann) > 0 ? 'Strip + full-screen extras' : 'Strip only'}</span>
                       <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition">
                         <button
                           onClick={(e) => {
@@ -708,10 +760,10 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
                         : 'bg-slate-900/60 border-slate-800/70 hover:bg-slate-800/50 hover:border-slate-700'
                     }`}
                   >
-                    {/* Line 1: Purpose */}
+                    {/* Line 1: Account name (the top line on screen) */}
                     <div className="flex items-center justify-between gap-1.5 mb-1">
                       <span className="text-xs font-bold text-amber-300 uppercase tracking-wide truncate">
-                        {acc.purpose}
+                        {givingTitle(acc)}
                       </span>
 
                       {live ? (
@@ -732,43 +784,23 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
                       )}
                     </div>
 
-                    {/* Account 1 Lines: Bank, Number, Name */}
-                    <div className="space-y-0.5 pt-0.5">
-                      <p className="text-[11px] font-semibold text-slate-200">{acc.bankName}</p>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-mono font-black text-white tracking-wider">
-                          {acc.accountNumber}
-                        </span>
-                        <button
-                          onClick={(e) => handleCopyAccount(acc.accountNumber, `${acc.id}-1`, e)}
-                          title="Copy account number"
-                          className="text-slate-400 hover:text-white p-0.5 transition"
-                        >
-                          {copiedId === `${acc.id}-1` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-slate-400 truncate">{acc.accountName}</p>
-                    </div>
-
-                    {/* Account 2 Lines (if present) */}
-                    {acc.bankName2 && acc.accountNumber2 && (
-                      <div className="space-y-0.5 pt-2 mt-1.5 border-t border-slate-800/50">
-                        <p className="text-[11px] font-semibold text-slate-200">{acc.bankName2}</p>
+                    {/* Each account: number (with copy), bank — and its own name when it differs */}
+                    {givingLines(acc).map((l, i) => (
+                      <div key={i} className={`space-y-0.5 ${i > 0 ? 'pt-2 mt-1.5 border-t border-slate-800/50' : 'pt-0.5'}`}>
+                        {i > 0 && l.name !== givingTitle(acc) && <p className="text-[10px] font-bold text-amber-300/80 uppercase truncate">{l.name}</p>}
                         <div className="flex items-center justify-between">
-                          <span className="text-sm font-mono font-black text-white tracking-wider">
-                            {acc.accountNumber2}
-                          </span>
+                          <span className="text-sm font-mono font-black text-white tracking-wider">{l.number}</span>
                           <button
-                            onClick={(e) => handleCopyAccount(acc.accountNumber2!, `${acc.id}-2`, e)}
-                            title="Copy account number 2"
+                            onClick={(e) => handleCopyAccount(l.number, `${acc.id}-${i + 1}`, e)}
+                            title="Copy account number"
                             className="text-slate-400 hover:text-white p-0.5 transition"
                           >
-                            {copiedId === `${acc.id}-2` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            {copiedId === `${acc.id}-${i + 1}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                           </button>
                         </div>
-                        <p className="text-[10px] text-slate-400 truncate">{acc.accountName2}</p>
+                        <p className="text-[11px] font-semibold text-slate-300 uppercase">{l.bank}</p>
                       </div>
-                    )}
+                    ))}
 
                     <div className="mt-2 pt-1.5 border-t border-slate-800/60 flex items-center justify-end text-[10px] text-slate-400">
                       <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition">
@@ -906,160 +938,95 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
         {/* Staging & Preview Area (LINE AFTER LINE, NO BADGES OR PILLS) */}
         <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-start bg-[#090a0f]">
           {deckTab === 'announcements' && selectedAnnouncement ? (
-            /* ANNOUNCEMENT PREVIEW (LINE AFTER LINE, ALL CAPS & BOLD) */
-            <div className="w-full max-w-2xl space-y-4 py-2">
-              <div className="space-y-3 p-6 rounded-xl bg-slate-950 border border-slate-800 text-left">
-                {/* Line 1: Title with Quick Edit and Delete Actions */}
-                <div className="flex items-start justify-between gap-3">
-                  {selectedAnnouncement.title && (
-                    <h1 className="text-2xl md:text-3xl font-black text-white uppercase tracking-wide">
-                      {selectedAnnouncement.title}
-                    </h1>
-                  )}
-                  <div className="flex items-center gap-1.5 shrink-0 pt-1">
-                    <button
-                      onClick={() => openAnnModal(selectedAnnouncement)}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs transition border border-slate-700"
-                      title="Edit this announcement"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      onClick={(e) => handleDeleteAnn(selectedAnnouncement.id, e)}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 font-bold text-xs transition border border-rose-800/50"
-                      title="Delete this announcement"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
+            /* The selected announcement: a short header, then exactly what each screen shows */
+            <div className="w-full max-w-4xl space-y-3 py-1">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h1 className="text-base font-black text-white uppercase tracking-wide line-clamp-2">
+                    {realTitle(selectedAnnouncement) ?? 'Untitled announcement'}
+                  </h1>
+                  <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">
+                    {stripSentence(selectedAnnouncement) || 'Nothing to say on the strip yet. Edit to add a sentence.'}
+                  </p>
                 </div>
-
-                {/* Line 2: Subtitle / Theme */}
-                {selectedAnnouncement.subtitle && (
-                  <p className="text-sm font-black uppercase tracking-wider text-amber-300">
-                    {selectedAnnouncement.subtitle}
-                  </p>
-                )}
-
-                {/* Line 3: Date & Time */}
-                {selectedAnnouncement.dateTime && (
-                  <p className="text-sm font-black uppercase tracking-wider text-slate-100">
-                    {selectedAnnouncement.dateTime}
-                  </p>
-                )}
-
-                {/* Line 4: Venue */}
-                {selectedAnnouncement.venue && (
-                  <p className="text-sm font-black uppercase tracking-wider text-slate-200">
-                    {selectedAnnouncement.venue}
-                  </p>
-                )}
-
-                {/* Line 5: Bullet Points */}
-                {selectedAnnouncement.details && selectedAnnouncement.details.length > 0 && (
-                  <div className="space-y-1.5 pt-2">
-                    {selectedAnnouncement.details.map((point, i) => (
-                      <p key={i} className="text-sm text-slate-100 font-black uppercase tracking-wide leading-relaxed">
-                        • {point}
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                {/* Line 6: Footer CTA */}
-                {selectedAnnouncement.ctaOrContact && (
-                  <p className="text-xs text-amber-400 font-black uppercase tracking-wider pt-2 border-t border-slate-800">
-                    {selectedAnnouncement.ctaOrContact}
-                  </p>
-                )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => openAnnModal(selectedAnnouncement)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs transition border border-slate-700"
+                    title="Edit this announcement"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    onClick={(e) => handleDeleteAnn(selectedAnnouncement.id, e)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 font-bold text-xs transition border border-rose-800/50"
+                    title="Delete this announcement"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Lower-Third Ribbon Live Preview Simulator */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Broadcast Camera Lower-Third Preview ({state.ribbonHeight || '30%'}):
-                </span>
-                <div className="rounded-xl overflow-hidden border border-slate-800 bg-[#090a10]">
-                  <LoveWorldRibbon
-                    verse={{
-                      id: `preview-${selectedAnnouncement.id}`,
-                      book: 'ANNOUNCEMENTS',
-                      chapter: 1,
-                      verse: 1,
-                      translation: 'ANNOUNCEMENT',
-                      confidence: 100,
-                      text: selectedAnnouncement.title || selectedAnnouncement.subtitle || (selectedAnnouncement.details && selectedAnnouncement.details[0]) || 'CHURCH ANNOUNCEMENT',
-                      isAnnouncement: true,
-                      announcement: selectedAnnouncement
-                    }}
-                    isCompact={true}
-                    template={state.activeTemplate}
-                    ribbonHeight={state.ribbonHeight}
-                  />
-                </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <figure className="space-y-1">
+                  <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Strip over the camera ({state.ribbonHeight || '30%'})
+                  </figcaption>
+                  <ScreenMonitor state={{ ...state, displayMode: 'lower-third' }} verse={announcementVerse(selectedAnnouncement)} />
+                </figure>
+                <figure className="space-y-1">
+                  <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Full screen</figcaption>
+                  <ScreenMonitor state={{ ...state, displayMode: 'full' }} verse={announcementVerse(selectedAnnouncement)} />
+                </figure>
               </div>
             </div>
           ) : deckTab === 'giving' && selectedGiving ? (
-            /* CHURCH GIVING ACCOUNT PREVIEW (LINE AFTER LINE, ALL CAPS & BOLD) */
-            <div className="w-full max-w-2xl space-y-4 py-2">
-              <div className="space-y-4 p-6 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                {/* Line 1: Purpose */}
-                {selectedGiving.purpose && (
-                  <h1 className="text-xl md:text-2xl font-black uppercase tracking-wider text-amber-300">
-                    {selectedGiving.purpose}
+            /* The selected account: a short header, then exactly what each screen shows */
+            <div className="w-full max-w-4xl space-y-3 py-1">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h1 className="text-base font-black text-white uppercase tracking-wide line-clamp-2">
+                    {givingTitle(selectedGiving) || 'Unnamed account'}
                   </h1>
-                )}
-
-                {selectedGiving.bankName2 && selectedGiving.accountNumber2 ? (
-                  /* 2 Accounts Display */
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                    <div className="space-y-1.5 text-center">
-                      <p className="text-base font-black uppercase tracking-wider text-slate-100">{selectedGiving.bankName}</p>
-                      <p className="text-3xl font-mono font-black text-white tracking-widest">{selectedGiving.accountNumber}</p>
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-200">{selectedGiving.accountName}</p>
-                    </div>
-
-                    <div className="space-y-1.5 text-center">
-                      <p className="text-base font-black uppercase tracking-wider text-slate-100">{selectedGiving.bankName2}</p>
-                      <p className="text-3xl font-mono font-black text-white tracking-widest">{selectedGiving.accountNumber2}</p>
-                      <p className="text-xs font-black uppercase tracking-wider text-slate-200">{selectedGiving.accountName2}</p>
-                    </div>
-                  </div>
-                ) : (
-                  /* 1 Account Display Line After Line */
-                  <div className="space-y-1.5 pt-1">
-                    <p className="text-lg font-black uppercase tracking-wider text-slate-100">{selectedGiving.bankName}</p>
-                    <p className="text-4xl font-mono font-black text-white tracking-widest">{selectedGiving.accountNumber}</p>
-                    <p className="text-sm font-black uppercase tracking-wider text-slate-200">{selectedGiving.accountName}</p>
-                  </div>
-                )}
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {givingLines(selectedGiving)
+                      .map((l) => `${l.number} · ${l.bank}`)
+                      .join('   |   ')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => openGivingModal(selectedGiving)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-xs transition border border-slate-700"
+                    title="Edit this account"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    onClick={(e) => handleDeleteGiving(selectedGiving.id, e)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 font-bold text-xs transition border border-rose-800/50"
+                    title="Delete this account"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Lower-Third Ribbon Live Preview Simulator for Giving Account */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Broadcast Camera Lower-Third Giving Ribbon ({state.ribbonHeight || '30%'}):
-                </span>
-                <div className="rounded-xl overflow-hidden border border-slate-800 bg-[#090a10]">
-                  <LoveWorldRibbon
-                    verse={{
-                      id: `preview-giving-${selectedGiving.id}`,
-                      book: 'GIVING',
-                      chapter: 1,
-                      verse: 1,
-                      translation: 'GIVING',
-                      confidence: 100,
-                      text: `${selectedGiving.purpose} · ${selectedGiving.bankName}: ${selectedGiving.accountNumber}`,
-                      isGiving: true,
-                      givingAccount: selectedGiving
-                    }}
-                    isCompact={true}
-                    template={state.activeTemplate}
-                    ribbonHeight={state.ribbonHeight}
-                  />
-                </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <figure className="space-y-1">
+                  <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Strip over the camera ({state.ribbonHeight || '30%'})
+                  </figcaption>
+                  <ScreenMonitor state={{ ...state, displayMode: 'lower-third' }} verse={givingVerse(selectedGiving)} />
+                </figure>
+                <figure className="space-y-1">
+                  <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Full screen</figcaption>
+                  <ScreenMonitor state={{ ...state, displayMode: 'full' }} verse={givingVerse(selectedGiving)} />
+                </figure>
               </div>
             </div>
           ) : (
@@ -1090,10 +1057,11 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
 
             <form onSubmit={handleSaveAnnModal} className="space-y-3 text-xs">
               <div>
-                <label className="text-slate-300 font-bold block mb-1">Headline / Title (Optional)</label>
+                <label htmlFor="ann-headline" className="text-slate-300 font-bold block mb-1">Headline</label>
                 <input
+                  id="ann-headline"
                   type="text"
-                  placeholder="e.g. MIDWEEK COMMUNION SERVICE"
+                  placeholder="e.g. THE 3RD QUARTER FOUNDATION SCHOOL GRADUATION CEREMONY"
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold focus:outline-none focus:border-amber-500 uppercase"
@@ -1101,61 +1069,94 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
               </div>
 
               <div>
-                <label className="text-slate-300 font-bold block mb-1">Theme / Subtitle (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Word, Fellowship & Sacred Communion"
-                  value={formSubtitle}
-                  onChange={(e) => setFormSubtitle(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-slate-300 font-bold block mb-1">Date & Time (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Wednesday · 6:00 PM"
-                    value={formDateTime}
-                    onChange={(e) => setFormDateTime(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-300 font-bold block mb-1">Venue (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Main Auditorium"
-                    value={formVenue}
-                    onChange={(e) => setFormVenue(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-slate-300 font-bold block mb-1">
-                  Bullet Points (One per line, Optional)
-                </label>
+                <label htmlFor="ann-sentence" className="text-slate-300 font-bold block mb-1">What to say</label>
                 <textarea
-                  rows={3}
-                  placeholder="Communion elements will be served&#10;Special prayer session with Pastor&#10;Church buses available"
-                  value={formDetails}
-                  onChange={(e) => setFormDetails(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500 font-sans"
+                  id="ann-sentence"
+                  rows={2}
+                  placeholder="e.g. comes up on Sunday the 11th of October in all our Group churches."
+                  value={formBody}
+                  onChange={(e) => setFormBody(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-medium focus:outline-none focus:border-amber-500"
                 />
+                <p className="text-[10px] text-slate-400 mt-1">Read straight after the headline. Leave it empty and it is made from the date and place below.</p>
               </div>
 
-              <div>
-                <label className="text-slate-300 font-bold block mb-1">Footer / Contact (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Invite your family and colleagues"
-                  value={formCta}
-                  onChange={(e) => setFormCta(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
-                />
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Strip preview</span>
+                <div
+                  className="rounded-lg overflow-hidden border border-slate-800 bg-[#090a10] flex flex-col justify-end"
+                  style={{ aspectRatio: state.ribbonHeight === '35%' ? 16 / (9 * 0.35) : 16 / (9 * 0.3) }}
+                >
+                  <LoveWorldRibbon verse={announcementVerse(draftAnn)} isCompact={true} template={state.activeTemplate} ribbonHeight={state.ribbonHeight} />
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowExtras(!showExtras)}
+                  aria-expanded={showExtras}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-slate-300 font-bold hover:bg-slate-800/50 rounded-lg"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showExtras ? 'rotate-90' : ''}`} />
+                    Full-screen slide extras
+                  </span>
+                  <span className="text-[10px] font-medium text-slate-500">
+                    {countExtras(draftAnn) > 0 ? `${countExtras(draftAnn)} filled` : 'optional'}
+                  </span>
+                </button>
+                {showExtras && (
+                  <div className="px-3 pb-3 space-y-2.5">
+                    <p className="text-[10px] text-slate-400">Shown only when the screens are on Full. The strip keeps to the headline and sentence.</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor="ann-date" className="text-slate-300 font-bold block mb-1">Date & time</label>
+                        <input
+                          id="ann-date"
+                          type="text"
+                          placeholder="e.g. Wednesday · 6:00 PM"
+                          value={formDateTime}
+                          onChange={(e) => setFormDateTime(e.target.value)}
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ann-venue" className="text-slate-300 font-bold block mb-1">Place</label>
+                        <input
+                          id="ann-venue"
+                          type="text"
+                          placeholder="e.g. Main Auditorium"
+                          value={formVenue}
+                          onChange={(e) => setFormVenue(e.target.value)}
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="ann-points" className="text-slate-300 font-bold block mb-1">Points (one per line)</label>
+                      <textarea
+                        id="ann-points"
+                        rows={3}
+                        placeholder="Communion elements will be served&#10;Special prayer session with Pastor"
+                        value={formDetails}
+                        onChange={(e) => setFormDetails(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500 font-sans"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ann-footer" className="text-slate-300 font-bold block mb-1">Footer</label>
+                      <input
+                        id="ann-footer"
+                        type="text"
+                        placeholder="e.g. Invite your family and colleagues"
+                        value={formCta}
+                        onChange={(e) => setFormCta(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-slate-800 flex justify-between items-center">
@@ -1193,7 +1194,7 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
         </div>
       )}
 
-      {/* MODAL 2: ADD / EDIT CHURCH GIVING ACCOUNT (ONLY PURPOSE, BANK NAME, ACCOUNT NUMBER, ACCOUNT NAME) */}
+      {/* MODAL 2: ADD / EDIT CHURCH GIVING ACCOUNT (ACCOUNT NAME, ACCOUNT NUMBER, BANK — OPTIONAL 2ND ACCOUNT) */}
       {showGivingModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-2xl space-y-3.5 max-h-[90vh] overflow-y-auto">
@@ -1211,67 +1212,120 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
             </div>
 
             <form onSubmit={handleSaveGivingModal} className="space-y-3 text-xs">
-              {/* 1. Purpose */}
+              {/* Bank transfer or Espees */}
               <div>
-                <label className="text-slate-300 font-bold block mb-1">Purpose</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Tithes & General Offerings"
-                  value={givingPurpose}
-                  onChange={(e) => setGivingPurpose(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-semibold focus:outline-none focus:border-emerald-500"
-                />
+                <span className="text-slate-300 font-bold block mb-1">Type</span>
+                <div className="inline-flex rounded-lg overflow-hidden border border-slate-700" role="group" aria-label="Account type">
+                  {([['bank', 'Bank transfer'], ['espees', 'Espees']] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        if (value === givingKind) return;
+                        // Keep a title the operator wrote; swap only the default one
+                        if (!givingPlateHeading.trim() || givingPlateHeading.trim() === defaultGivingTitle({ kind: givingKind })) {
+                          setGivingPlateHeading(defaultGivingTitle({ kind: value }));
+                        }
+                        setGivingKind(value);
+                      }}
+                      aria-pressed={givingKind === value}
+                      className={`px-3 py-1.5 font-bold cursor-pointer transition ${givingKind === value ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {espeesForm && (
+                  <p className="text-[10px] text-slate-400 mt-1">Givers open the Espees app and enter the code. The plate shows the code where a bank account shows its number.</p>
+                )}
               </div>
 
-              {/* ACCOUNT 1 */}
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Account Details
+              {/* How it shows in Ribbon mode */}
+              <div>
+                <span className="text-slate-300 font-bold block mb-1">On screen as</span>
+                <div className="inline-flex rounded-lg overflow-hidden border border-slate-700" role="group" aria-label="Offering style">
+                  {([['plate', 'Plate'], ['band', 'Full band']] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setGivingStyle(value)}
+                      aria-pressed={givingStyle === value}
+                      className={`px-3 py-1.5 font-bold cursor-pointer transition ${givingStyle === value ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {givingStyle === 'plate'
+                    ? 'A blue and gold plate over the camera, with the flags. Two accounts take turns.'
+                    : 'The older band across the full width of the screen.'}
+                </p>
+              </div>
 
-                {/* 2. Bank Name */}
+              {givingStyle === 'plate' && (
                 <div>
-                  <label className="text-slate-300 font-bold block mb-1">Bank Name</label>
+                  <label htmlFor="give-title" className="text-slate-300 font-bold block mb-1">Title</label>
                   <input
+                    id="give-title"
                     type="text"
-                    required
-                    placeholder="e.g. Zenith Bank"
-                    value={givingBank}
-                    onChange={(e) => setGivingBank(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold focus:outline-none focus:border-emerald-500"
+                    placeholder={defaultGivingTitle({ kind: givingKind })}
+                    value={givingPlateHeading}
+                    onChange={(e) => setGivingPlateHeading(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold uppercase focus:outline-none focus:border-emerald-500"
                   />
+                  <p className="text-[10px] text-slate-400 mt-1">The white tab on top of the plate, e.g. change (NAIRA) to (USD).</p>
                 </div>
+              )}
 
-                {/* 3. Account Number */}
+              {/* ACCOUNT 1 — in the order the screen shows it */}
+              <div className="space-y-2.5">
                 <div>
-                  <label className="text-slate-300 font-bold block mb-1">Account Number</label>
+                  <label htmlFor="give-name" className="text-slate-300 font-bold block mb-1">Account name</label>
                   <input
+                    id="give-name"
                     type="text"
                     required
-                    placeholder="e.g. 1012345678"
+                    placeholder="e.g. TITHES, OFFERINGS, SPECIAL SEEDS, THANKSGIVING"
+                    value={givingAccountName}
+                    onChange={(e) => setGivingAccountName(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold uppercase focus:outline-none focus:border-emerald-500"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">{espeesForm ? 'The church or ministry the code belongs to.' : 'Exactly as the bank has it.'}</p>
+                </div>
+
+                <div>
+                  <label htmlFor="give-number" className="text-slate-300 font-bold block mb-1">{espeesForm ? 'Espees code' : 'Account number'}</label>
+                  <input
+                    id="give-number"
+                    type="text"
+                    inputMode={espeesForm ? 'text' : 'numeric'}
+                    required
+                    placeholder={espeesForm ? 'e.g. CEXXXX' : 'e.g. 2030081814'}
                     value={givingAccountNum}
                     onChange={(e) => setGivingAccountNum(e.target.value)}
                     className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-white font-mono text-base font-black tracking-widest focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
-                {/* 4. Account Name */}
+                {!espeesForm && (
                 <div>
-                  <label className="text-slate-300 font-bold block mb-1">Account Name</label>
+                  <label htmlFor="give-bank" className="text-slate-300 font-bold block mb-1">Bank</label>
                   <input
+                    id="give-bank"
                     type="text"
                     required
-                    placeholder="e.g. Rhema Global Church"
-                    value={givingAccountName}
-                    onChange={(e) => setGivingAccountName(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-semibold focus:outline-none focus:border-emerald-500"
+                    placeholder="e.g. PARALLEX BANK"
+                    value={givingBank}
+                    onChange={(e) => setGivingBank(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold uppercase focus:outline-none focus:border-emerald-500"
                   />
                 </div>
+                )}
               </div>
 
-              {/* TOGGLE FOR SECOND ACCOUNT */}
-              <div className="pt-1">
+              {/* SECOND ACCOUNT (takes turns on the plate; side by side on the full band) */}
+              <div>
                 <label className="flex items-center gap-2 cursor-pointer text-slate-300 font-bold select-none">
                   <input
                     type="checkbox"
@@ -1279,52 +1333,63 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
                     onChange={(e) => setHasSecondAccount(e.target.checked)}
                     className="rounded text-emerald-500 focus:ring-emerald-500"
                   />
-                  <span>Display 2 Account Numbers</span>
+                  <span>{givingStyle === 'plate' ? 'Add a second account (they take turns)' : 'Show a second account beside it'}</span>
                 </label>
 
                 {hasSecondAccount && (
                   <div className="p-3 mt-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Second Account Details
-                    </div>
-
                     <div>
-                      <label className="text-slate-300 font-bold block mb-1">Second Bank Name</label>
+                      <label htmlFor="give-name2" className="text-slate-300 font-bold block mb-1">Account name</label>
                       <input
+                        id="give-name2"
                         type="text"
-                        required={hasSecondAccount}
-                        placeholder="e.g. Access Bank / GTBank"
-                        value={givingBank2}
-                        onChange={(e) => setGivingBank2(e.target.value)}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold focus:outline-none focus:border-emerald-500"
+                        placeholder="Leave empty if it's the same name"
+                        value={givingAccountName2}
+                        onChange={(e) => setGivingAccountName2(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold uppercase focus:outline-none focus:border-emerald-500"
                       />
                     </div>
 
                     <div>
-                      <label className="text-slate-300 font-bold block mb-1">Second Account Number</label>
+                      <label htmlFor="give-number2" className="text-slate-300 font-bold block mb-1">{espeesForm ? 'Espees code' : 'Account number'}</label>
                       <input
+                        id="give-number2"
                         type="text"
-                        required={hasSecondAccount}
-                        placeholder="e.g. 0098765432"
+                        inputMode={espeesForm ? 'text' : 'numeric'}
+                        required
+                        placeholder={espeesForm ? 'e.g. CEXXXX' : 'e.g. 0098765432'}
                         value={givingAccountNum2}
                         onChange={(e) => setGivingAccountNum2(e.target.value)}
                         className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-white font-mono text-base font-black tracking-widest focus:outline-none focus:border-emerald-500"
                       />
                     </div>
 
+                    {!espeesForm && (
                     <div>
-                      <label className="text-slate-300 font-bold block mb-1">Second Account Name</label>
+                      <label htmlFor="give-bank2" className="text-slate-300 font-bold block mb-1">Bank</label>
                       <input
+                        id="give-bank2"
                         type="text"
-                        required={hasSecondAccount}
-                        placeholder="e.g. Rhema Global Church"
-                        value={givingAccountName2}
-                        onChange={(e) => setGivingAccountName2(e.target.value)}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-semibold focus:outline-none focus:border-emerald-500"
+                        required
+                        placeholder="e.g. ACCESS BANK"
+                        value={givingBank2}
+                        onChange={(e) => setGivingBank2(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 font-bold uppercase focus:outline-none focus:border-emerald-500"
                       />
                     </div>
+                    )}
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Strip preview</span>
+                <div
+                  className="rounded-lg overflow-hidden border border-slate-800 bg-[#090a10] flex flex-col justify-end"
+                  style={{ aspectRatio: state.ribbonHeight === '35%' ? 16 / (9 * 0.35) : 16 / (9 * 0.3) }}
+                >
+                  <LoveWorldRibbon verse={givingVerse(draftGiving)} isCompact={true} template={state.activeTemplate} ribbonHeight={state.ribbonHeight} />
+                </div>
               </div>
 
               {/* Submit Buttons */}

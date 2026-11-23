@@ -18,4 +18,8 @@ npm install
 
 # 2. Run the Web Studio console
 npm run dev
+
+# 3. In a second terminal: the gateway + media server (port 8080).
+#    Needed for uploaded videos/fliers to play on other screens; without it they stay in this browser.
+npm run dev:server
 ```

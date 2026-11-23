@@ -5,6 +5,91 @@ import { whisperClient, WhisperProgress } from '../services/whisperClient';
 export type SpeechEnginePreference = 'auto' | 'cloud' | 'offline_ai';
 export type ActiveSpeechEngine = 'cloud' | 'offline_ai';
 
+/** What the operator needs to know about voice capture right now. */
+export type SpeechHealth =
+  | 'idle'
+  | 'live' // cloud speech returning words
+  | 'slow' // cloud working, but the browser reports a slow connection
+  | 'no-words' // sound is coming in but cloud speech returns nothing
+  | 'reconnecting' // cloud dropped; retrying before falling back
+  | 'fallback' // network too weak — offline AI is covering, cloud is retried automatically
+  | 'offline'; // offline AI chosen (or no cloud speech in this browser)
+
+export interface SpeechStatus {
+  health: SpeechHealth;
+  detail: string;
+}
+
+export const SPEECH_LANGUAGES = [
+  { code: 'en-US', label: 'English (US)' },
+  { code: 'en-NG', label: 'English (Nigeria)' },
+  { code: 'en-GB', label: 'English (UK)' }
+] as const;
+
+// Minimal typing for Chrome's Web Speech API (not in TypeScript's DOM lib)
+interface SpeechResultEvent {
+  resultIndex: number;
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+}
+interface CloudRecognizer {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: (track?: MediaStreamTrack) => void;
+  stop: () => void;
+  abort: () => void;
+}
+type CloudRecognizerConstructor = new () => CloudRecognizer;
+
+function getCloudRecognizer(): CloudRecognizerConstructor | null {
+  const w = window as unknown as { SpeechRecognition?: CloudRecognizerConstructor; webkitSpeechRecognition?: CloudRecognizerConstructor };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
+
+// Newer Chrome lets start() take the exact microphone track to listen to. Without it, cloud speech
+// always hears Windows' DEFAULT microphone — not the input selected in RhemaVerse. Detected once:
+// a browser that supports the parameter rejects a non-track with a TypeError.
+let micTrackSupport: boolean | null = null;
+function cloudCanUseSelectedMic(Recognizer: CloudRecognizerConstructor): boolean {
+  if (micTrackSupport !== null) return micTrackSupport;
+  try {
+    const probe = new Recognizer();
+    probe.start('not-a-track' as unknown as MediaStreamTrack);
+    probe.abort();
+    micTrackSupport = false;
+  } catch (err) {
+    micTrackSupport = err instanceof TypeError;
+  }
+  return micTrackSupport;
+}
+
+const CLOUD_RETRY_DELAYS_MS = [1000, 2000, 4000]; // network errors tolerated before falling back
+const CLOUD_RECOVERY_PROBE_MS = 20000; // while on fallback, try cloud again this often
+const NO_WORDS_AFTER_MS = 8000; // sound with no words for this long = something is wrong
+const LOUD_LEVEL = 20; // level-meter value (0-100) that counts as someone speaking
+const SLOW_CONNECTIONS = ['slow-2g', '2g', '3g'];
+
+function readSetting(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+const ENGINE_PREFERENCES: SpeechEnginePreference[] = ['auto', 'cloud', 'offline_ai'];
+function readEnginePreference(): SpeechEnginePreference {
+  const saved = readSetting('rv_speech_engine');
+  return ENGINE_PREFERENCES.includes(saved as SpeechEnginePreference) ? (saved as SpeechEnginePreference) : 'auto';
+}
+function writeSetting(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
 interface AudioRecognitionOptions {
   onTranscript: (text: string, isFinal: boolean) => void;
   onScriptureDetected: (detected: {
@@ -32,26 +117,45 @@ export function useRealAudioRecognition({
   const [isListening, setIsListening] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
-  
+
   // Hardware Audio Devices (Mixer / Virtual Cable / Laptop Mic)
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => {
-    return localStorage.getItem('rv_selected_audio_device') || '';
-  });
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => readSetting('rv_selected_audio_device') || '');
 
   // Speech engine state
-  const [enginePreference, setEnginePreference] = useState<SpeechEnginePreference>('auto');
+  const [enginePreference, setEnginePreference] = useState<SpeechEnginePreference>(readEnginePreference);
   const [activeEngine, setActiveEngine] = useState<ActiveSpeechEngine>('cloud');
   const [offlineProgress, setOfflineProgress] = useState<WhisperProgress | null>(null);
+  const [speechStatus, setSpeechStatus] = useState<SpeechStatus>({ health: 'idle', detail: '' });
+  // Whether cloud speech hears the selected input (true) or Windows' default mic (false); null until known
+  const [cloudUsesSelectedMic, setCloudUsesSelectedMic] = useState<boolean | null>(null);
+
+  // Per-computer capture settings
+  const [speechLang, setSpeechLangState] = useState<string>(() => readSetting('rv_speech_lang') || 'en-US');
+  const [cleanFeed, setCleanFeedState] = useState<boolean>(() => readSetting('rv_clean_audio_feed') === 'true');
+  const speechLangRef = useRef(speechLang);
+  const cleanFeedRef = useRef(cleanFeed);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const analyserSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<CloudRecognizer | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const shouldListenRef = useRef<boolean>(false);
   const armedContextRef = useRef<ArmedContext | null>(null);
   const activeEngineRef = useRef<ActiveSpeechEngine>('cloud');
+  const enginePreferenceRef = useRef<SpeechEnginePreference>(enginePreference);
+
+  // Cloud resilience
+  const networkFailuresRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onFallbackRef = useRef(false); // offline AI is covering for a failed cloud connection
+  const recoveryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Health signals
+  const lastLoudAtRef = useRef(0);
+  const lastWordsAtRef = useRef(0);
 
   // Query and enumerate audio hardware devices (Windows mics, USB mixers, OBS cables)
   const refreshAudioDevices = useCallback(async () => {
@@ -93,7 +197,9 @@ export function useRealAudioRecognition({
     }
     const avg = sum / dataArray.length;
     // Normalize to 0-100
-    setAudioLevel(Math.min(100, Math.round((avg / 128) * 100)));
+    const level = Math.min(100, Math.round((avg / 128) * 100));
+    setAudioLevel(level);
+    if (level >= LOUD_LEVEL) lastLoudAtRef.current = Date.now();
 
     animationFrameRef.current = requestAnimationFrame(updateVolume);
   }, []);
@@ -111,6 +217,7 @@ export function useRealAudioRecognition({
   });
 
   const handleSpeechText = useCallback((transcript: string, isFinal: boolean) => {
+    lastWordsAtRef.current = Date.now();
     onTranscriptRef.current(transcript.trim(), isFinal);
 
     // Check if pastor requested to recall/restore previously hidden scripture ("bring it back", "bring back that scripture", etc.)
@@ -144,110 +251,249 @@ export function useRealAudioRecognition({
     }
   }, [isContextEnabled]);
 
+  // Recognizers live for minutes; always route to the latest handler (e.g. after Context AI is toggled)
+  const handleSpeechTextRef = useRef(handleSpeechText);
+  handleSpeechTextRef.current = handleSpeechText;
+
+  const clearCloudTimers = () => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (recoveryTimerRef.current) {
+      clearInterval(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+    }
+  };
+
+  // Stop the cloud recognizer for good: detach handlers FIRST, or its onend watchdog restarts it
+  const stopCloud = () => {
+    const recognizer = recognitionRef.current;
+    if (!recognizer) return;
+    recognizer.onresult = null;
+    recognizer.onerror = null;
+    recognizer.onend = null;
+    try {
+      recognizer.abort();
+    } catch {}
+    recognitionRef.current = null;
+  };
+
   // Start Offline Whisper Engine using currently active MediaStream and AudioContext
   const startOfflineWhisper = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {
     activeEngineRef.current = 'offline_ai';
     setActiveEngine('offline_ai');
+    stopCloud();
 
-    // Stop native recognition if active
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onend = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.stop();
-      } catch {}
-      recognitionRef.current = null;
-    }
-
-    const ctx = audioCtx || audioContextRef.current || new (window.AudioContext || (window as any).webkitAudioContext)();
+    const ctx = audioCtx || audioContextRef.current || new AudioContext();
     audioContextRef.current = ctx;
 
+    whisperClient.stopRecording();
     whisperClient.startRecording(
       stream,
       ctx,
       (text) => {
-        handleSpeechText(text, true);
+        handleSpeechTextRef.current(text, true);
       },
       (prog) => {
         setOfflineProgress(prog);
       }
     );
-  }, [handleSpeechText]);
+  }, []);
 
-  // Start Browser Web Speech Recognition
-  const startCloudRecognition = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
+  // Start Chrome's cloud speech on the given stream. With `whileOfflineCovers`, offline AI keeps
+  // transcribing until cloud returns its first words (used when recovering from a fallback).
+  const startCloudRecognition = useCallback((stream: MediaStream, audioCtx?: AudioContext | null, whileOfflineCovers = false) => {
+    const Recognizer = getCloudRecognizer();
+    if (!Recognizer) {
       console.warn('Web Speech API not available in this browser. Switching to Offline Whisper AI.');
+      setSpeechStatus({ health: 'offline', detail: 'This browser has no cloud speech — using offline AI' });
       startOfflineWhisper(stream, audioCtx);
       return;
     }
 
-    activeEngineRef.current = 'cloud';
-    setActiveEngine('cloud');
+    stopCloud();
+    if (!whileOfflineCovers) {
+      activeEngineRef.current = 'cloud';
+      setActiveEngine('cloud');
+      setSpeechStatus({ health: 'live', detail: 'Listening' });
+    }
 
-    const recognition = new SpeechRecognition();
+    const recognition = new Recognizer();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = 'en-US';
+    recognition.lang = speechLangRef.current;
 
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event) => {
+      networkFailuresRef.current = 0;
+      // Words are flowing again: clear any reconnecting / fallback / no-words warning
+      setSpeechStatus((prev) =>
+        prev.health === 'reconnecting' || prev.health === 'fallback' || prev.health === 'no-words'
+          ? { health: 'live', detail: 'Listening' }
+          : prev
+      );
+
+      // Cloud is back: hand over from the offline engine that was covering
+      if (activeEngineRef.current !== 'cloud') {
+        whisperClient.stopRecording();
+        onFallbackRef.current = false;
+        clearCloudTimers();
+        activeEngineRef.current = 'cloud';
+        setActiveEngine('cloud');
+      }
+
       let interimTranscript = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const transcript = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
-          handleSpeechText(transcript, true);
+          handleSpeechTextRef.current(transcript, true);
         } else {
           interimTranscript += transcript;
         }
       }
-
       if (interimTranscript.trim()) {
-        handleSpeechText(interimTranscript, false);
+        handleSpeechTextRef.current(interimTranscript, false);
       }
     };
 
-    recognition.onerror = (e: any) => {
-      console.warn('Speech recognition warning/error:', e.error);
-      if (e.error === 'network' || !navigator.onLine) {
-        console.info('⚡ Offline network detected: Falling back to local Whisper AI engine.');
-        if (mediaStreamRef.current && shouldListenRef.current) {
-          startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
-        }
-      } else if (e.error !== 'no-speech') {
+    recognition.onerror = (e) => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+
+      if (e.error !== 'network') {
+        console.warn('Speech recognition error:', e.error);
         setMicError(`Recognition: ${e.error}`);
+        return;
+      }
+
+      // A recovery attempt that failed: offline AI is still covering; try again on the next probe
+      if (onFallbackRef.current) {
+        stopCloud();
+        return;
+      }
+
+      networkFailuresRef.current += 1;
+      const attempt = networkFailuresRef.current;
+      if (attempt <= CLOUD_RETRY_DELAYS_MS.length) {
+        setSpeechStatus({
+          health: 'reconnecting',
+          detail: `Cloud speech lost its connection — reconnecting (${attempt} of ${CLOUD_RETRY_DELAYS_MS.length})`
+        });
+        stopCloud();
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null;
+          if (shouldListenRef.current && mediaStreamRef.current && activeEngineRef.current === 'cloud') {
+            startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
+            setSpeechStatus({ health: 'reconnecting', detail: `Reconnecting to cloud speech (attempt ${attempt})…` });
+          }
+        }, CLOUD_RETRY_DELAYS_MS[attempt - 1]);
+        return;
+      }
+
+      // Network too weak: offline AI covers, cloud is retried in the background
+      onFallbackRef.current = true;
+      setSpeechStatus({
+        health: 'fallback',
+        detail: 'Network too weak for cloud speech — offline AI is covering. Cloud will be retried automatically.'
+      });
+      if (mediaStreamRef.current && shouldListenRef.current) {
+        startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
+        startRecoveryProbes();
       }
     };
 
-    // Continuous Keepalive Watchdog
+    // Chrome ends continuous sessions periodically: restart immediately while this is the live recognizer
     recognition.onend = () => {
-      if (shouldListenRef.current && activeEngineRef.current === 'cloud' && recognitionRef.current) {
-        try {
-          recognition.start();
-        } catch {
-          setTimeout(() => {
-            if (shouldListenRef.current && activeEngineRef.current === 'cloud' && recognitionRef.current) {
-              try { recognition.start(); } catch {}
-            }
-          }, 60);
+      if (!shouldListenRef.current || recognitionRef.current !== recognition || activeEngineRef.current !== 'cloud') return;
+      const restart = () => {
+        if (shouldListenRef.current && recognitionRef.current === recognition) {
+          startRecognizer(recognition, stream);
         }
+      };
+      try {
+        restart();
+      } catch {
+        setTimeout(() => {
+          try {
+            restart();
+          } catch {}
+        }, 60);
       }
     };
 
     try {
-      recognition.start();
+      startRecognizer(recognition, stream);
       recognitionRef.current = recognition;
     } catch (err) {
       console.warn('Failed to start cloud recognition, trying offline engine:', err);
+      setSpeechStatus({ health: 'offline', detail: 'Cloud speech could not start — using offline AI' });
       startOfflineWhisper(stream, audioCtx);
     }
-  }, [handleSpeechText, startOfflineWhisper]);
+    // startRecognizer / startRecoveryProbes (declared below) only use refs and state setters, so the
+    // versions captured on first render stay correct
+  }, [startOfflineWhisper]);
+
+  // Give cloud speech the selected input when the browser allows it; otherwise it hears the OS default
+  const startRecognizer = (recognition: CloudRecognizer, stream: MediaStream) => {
+    const Recognizer = getCloudRecognizer();
+    const track = stream.getAudioTracks()[0];
+    const canUseTrack = Boolean(Recognizer && track && cloudCanUseSelectedMic(Recognizer));
+    setCloudUsesSelectedMic(canUseTrack);
+    if (canUseTrack) recognition.start(track);
+    else recognition.start();
+  };
+
+  // While offline AI covers for a failed cloud connection, keep trying cloud in the background
+  const startRecoveryProbes = () => {
+    if (recoveryTimerRef.current) clearInterval(recoveryTimerRef.current);
+    recoveryTimerRef.current = setInterval(() => {
+      if (!shouldListenRef.current || !onFallbackRef.current || !mediaStreamRef.current) return;
+      if (enginePreferenceRef.current === 'offline_ai' || !navigator.onLine) return;
+      setSpeechStatus({ health: 'fallback', detail: 'Network too weak for cloud speech — offline AI is covering. Trying cloud again…' });
+      startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+    }, CLOUD_RECOVERY_PROBE_MS);
+  };
+
+  // Network came back: try cloud straight away instead of waiting for the next probe
+  useEffect(() => {
+    const onOnline = () => {
+      if (shouldListenRef.current && onFallbackRef.current && mediaStreamRef.current && enginePreferenceRef.current !== 'offline_ai') {
+        startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [startCloudRecognition]);
+
+  // Health check: words flowing? connection slow?
+  useEffect(() => {
+    if (!isListening) return;
+    const timer = setInterval(() => {
+      if (activeEngineRef.current !== 'cloud') return;
+      setSpeechStatus((prev) => {
+        if (prev.health === 'reconnecting' || prev.health === 'fallback' || prev.health === 'offline') return prev;
+        const now = Date.now();
+        const speakingNow = now - lastLoudAtRef.current < 3000;
+        if (speakingNow && lastLoudAtRef.current - lastWordsAtRef.current > NO_WORDS_AFTER_MS) {
+          return { health: 'no-words', detail: 'Hearing sound but cloud speech is returning no words — check the network and the selected input' };
+        }
+        const connection = (navigator as unknown as { connection?: { effectiveType?: string } }).connection;
+        if (connection?.effectiveType && SLOW_CONNECTIONS.includes(connection.effectiveType)) {
+          return { health: 'slow', detail: `Slow network (${connection.effectiveType}) — cloud speech may lag` };
+        }
+        return prev.health === 'live' ? prev : { health: 'live', detail: 'Listening' };
+      });
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [isListening]);
 
   const getMediaStreamForDevice = async (deviceId?: string): Promise<MediaStream> => {
+    // A mixer/board feed is already clean: the laptop-mic clean-up (echo cancellation, noise
+    // suppression, auto gain) would only damage it, so "Clean mixer feed" turns all three off
+    const processing = !cleanFeedRef.current;
     const audioConstraints: MediaTrackConstraints = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
+      echoCancellation: processing,
+      noiseSuppression: processing,
+      autoGainControl: processing,
       channelCount: 1, // Mono channel to filter stereo bleed
       sampleRate: 48000
     };
@@ -261,17 +507,34 @@ export function useRealAudioRecognition({
     });
   };
 
+  const startEngineFor = (stream: MediaStream, audioCtx: AudioContext | null, preference: SpeechEnginePreference) => {
+    clearCloudTimers();
+    onFallbackRef.current = false;
+    networkFailuresRef.current = 0;
+    if (preference === 'offline_ai' || (preference === 'auto' && !navigator.onLine)) {
+      setSpeechStatus({
+        health: 'offline',
+        detail: preference === 'offline_ai' ? 'Offline AI (on this computer)' : 'No internet — using offline AI'
+      });
+      startOfflineWhisper(stream, audioCtx);
+    } else {
+      whisperClient.stopRecording();
+      startCloudRecognition(stream, audioCtx);
+    }
+  };
+
   const startListening = async () => {
     try {
       setMicError(null);
       shouldListenRef.current = true;
+      lastWordsAtRef.current = Date.now();
 
       // 1. Request real microphone stream with strict noise cancellation & speech focus
       const stream = await getMediaStreamForDevice(selectedDeviceId);
       mediaStreamRef.current = stream;
 
       // 2. Set up Web Audio Analyser for live visualizer
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioContext = new AudioContext();
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 64;
       const source = audioContext.createMediaStreamSource(stream);
@@ -279,80 +542,89 @@ export function useRealAudioRecognition({
 
       audioContextRef.current = audioContext;
       analyserRef.current = analyser;
+      analyserSourceRef.current = source;
       updateVolume();
 
       // 3. Choose engine based on preference and network connectivity
-      const isOffline = !navigator.onLine;
-      if (enginePreference === 'offline_ai' || (enginePreference === 'auto' && isOffline)) {
-        startOfflineWhisper(stream, audioContext);
-      } else {
-        startCloudRecognition(stream, audioContext);
-      }
+      startEngineFor(stream, audioContext, enginePreference);
 
       setIsListening(true);
       refreshAudioDevices();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Microphone error:', err);
-      setMicError(err.message || 'Microphone access denied');
+      setMicError(err instanceof Error ? err.message : 'Microphone access denied');
       setIsListening(false);
       shouldListenRef.current = false;
     }
   };
 
+  // Re-open the microphone (new device, or new capture settings) without stopping the service
+  const reopenStream = async (deviceId: string) => {
+    const newStream = await getMediaStreamForDevice(deviceId);
+
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+    }
+    mediaStreamRef.current = newStream;
+
+    // Re-link analyser to the new stream
+    if (audioContextRef.current && analyserRef.current) {
+      analyserSourceRef.current?.disconnect();
+      const newSource = audioContextRef.current.createMediaStreamSource(newStream);
+      newSource.connect(analyserRef.current);
+      analyserSourceRef.current = newSource;
+    }
+
+    startEngineFor(newStream, audioContextRef.current, enginePreferenceRef.current);
+  };
+
   // Switch hardware microphone device on the fly without stopping broadcast!
   const switchAudioDevice = async (newDeviceId: string) => {
     setSelectedDeviceId(newDeviceId);
-    localStorage.setItem('rv_selected_audio_device', newDeviceId);
-
+    writeSetting('rv_selected_audio_device', newDeviceId);
     if (!isListening) return;
 
     try {
-      // 1. Fetch new audio stream from selected hardware
-      const newStream = await getMediaStreamForDevice(newDeviceId);
-
-      // 2. Stop old tracks
-      if (mediaStreamRef.current) {
-        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-      mediaStreamRef.current = newStream;
-
-      // 3. Re-link analyser
-      if (audioContextRef.current && analyserRef.current) {
-        const newSource = audioContextRef.current.createMediaStreamSource(newStream);
-        newSource.connect(analyserRef.current);
-      }
-
-      // 4. Restart active recognition engine on new stream
-      if (activeEngineRef.current === 'offline_ai') {
-        whisperClient.stopRecording();
-        startOfflineWhisper(newStream, audioContextRef.current);
-      } else {
-        if (recognitionRef.current) {
-          try {
-            recognitionRef.current.stop();
-          } catch {}
-        }
-        startCloudRecognition(newStream, audioContextRef.current);
-      }
-    } catch (err: any) {
+      await reopenStream(newDeviceId);
+    } catch (err) {
       console.error('Failed to hot-swap audio device:', err);
-      setMicError(`Device switch failed: ${err.message}`);
+      setMicError(`Device switch failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const setSpeechLang = (lang: string) => {
+    setSpeechLangState(lang);
+    speechLangRef.current = lang;
+    writeSetting('rv_speech_lang', lang);
+    // Applies to cloud speech; restart it so the change takes effect now
+    if (isListening && mediaStreamRef.current && activeEngineRef.current === 'cloud') {
+      startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
+    }
+  };
+
+  const setCleanFeed = async (clean: boolean) => {
+    setCleanFeedState(clean);
+    cleanFeedRef.current = clean;
+    writeSetting('rv_clean_audio_feed', String(clean));
+    if (!isListening) return;
+    try {
+      await reopenStream(selectedDeviceId);
+    } catch (err) {
+      setMicError(`Could not apply mixer-feed setting: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
   const stopListening = () => {
     shouldListenRef.current = false;
     armedContextRef.current = null;
+    clearCloudTimers();
+    onFallbackRef.current = false;
+    networkFailuresRef.current = 0;
 
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
-    if (recognitionRef.current) {
-      recognitionRef.current.onend = null;
-      recognitionRef.current.onerror = null;
-      recognitionRef.current.stop();
-      recognitionRef.current = null;
-    }
+    stopCloud();
     whisperClient.stopRecording();
 
     if (mediaStreamRef.current) {
@@ -363,8 +635,10 @@ export function useRealAudioRecognition({
       audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
+    analyserSourceRef.current = null;
     setIsListening(false);
     setAudioLevel(0);
+    setSpeechStatus({ health: 'idle', detail: '' });
   };
 
   const preloadOfflineModel = () => {
@@ -375,28 +649,15 @@ export function useRealAudioRecognition({
 
   const switchEngine = (preference: SpeechEnginePreference) => {
     setEnginePreference(preference);
+    enginePreferenceRef.current = preference;
+    writeSetting('rv_speech_engine', preference); // per computer, like the speech language
     if (!isListening || !mediaStreamRef.current) return;
-
-    if (preference === 'offline_ai') {
-      startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
-    } else if (preference === 'cloud') {
-      whisperClient.stopRecording();
-      startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
-    } else {
-      // auto
-      if (!navigator.onLine) {
-        startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
-      } else {
-        whisperClient.stopRecording();
-        startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
-      }
-    }
+    startEngineFor(mediaStreamRef.current, audioContextRef.current, preference);
   };
 
   // Preload whisper model in background when page loads if user pre-cached it
   useEffect(() => {
-    const cached = localStorage.getItem('rv_whisper_preloaded');
-    if (cached === 'true') {
+    if (readSetting('rv_whisper_preloaded') === 'true') {
       preloadOfflineModel();
     }
   }, []);
@@ -417,6 +678,12 @@ export function useRealAudioRecognition({
     enginePreference,
     activeEngine,
     offlineProgress,
+    speechStatus,
+    cloudUsesSelectedMic,
+    speechLang,
+    setSpeechLang,
+    cleanFeed,
+    setCleanFeed,
     startListening,
     stopListening,
     switchEngine,

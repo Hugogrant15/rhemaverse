@@ -1,9 +1,9 @@
 import React from 'react';
-import { Home, BookOpen, Music, Megaphone, ListOrdered, Globe, Grid, Settings } from 'lucide-react';
+import { Home, BookOpen, Music, Megaphone, ListOrdered, Globe, Grid, Settings, Flame, Film } from 'lucide-react';
 
 interface LeftDockProps {
-  activeModule: 'sermon' | 'lyrics' | 'announcements' | 'bible' | 'service';
-  onSelectModule: (mod: 'sermon' | 'lyrics' | 'announcements' | 'bible' | 'service') => void;
+  activeModule: 'sermon' | 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'service';
+  onSelectModule: (mod: 'sermon' | 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'service') => void;
   onOpenNetworkCast: () => void;
   onOpenMultiView: () => void;
   onOpenSettings: () => void;
@@ -56,6 +56,32 @@ export const LeftDock: React.FC<LeftDockProps> = ({
           }`}
         >
           <Music className="w-4 h-4" />
+        </button>
+
+        {/* Rhapsody of Realities Daily Devotional Module */}
+        <button
+          onClick={() => onSelectModule('rhapsody')}
+          title="Rhapsody of Realities Daily Devotional Module (Pastor Chris)"
+          className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${
+            activeModule === 'rhapsody'
+              ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30 font-bold'
+              : 'text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-800/60'
+          }`}
+        >
+          <Flame className="w-4 h-4" />
+        </button>
+
+        {/* Media board: videos, fliers, audio clips and the live feed (replaces the separate Video and Picture sections) */}
+        <button
+          onClick={() => onSelectModule('media')}
+          title="Media: videos, fliers, audio and the live feed"
+          className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${
+            activeModule === 'media'
+              ? 'bg-rose-600 text-white shadow-md ring-2 ring-rose-400/30 font-bold'
+              : 'text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-slate-200 dark:hover:bg-slate-800/60'
+          }`}
+        >
+          <Film className="w-4 h-4" />
         </button>
 
         {/* Church Announcements Module (End-of-Service / Pre-Service) */}

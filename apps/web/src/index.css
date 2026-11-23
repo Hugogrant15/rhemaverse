@@ -26,3 +26,33 @@
     text-shadow: 0 0 20px rgba(234, 179, 8, 0.45);
   }
 }
+
+/* Screen transitions (components/ScreenTransition.tsx). Plain CSS on purpose: the animation names are
+   set from code, which Tailwind's class scanner cannot see. */
+@keyframes rv-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rv-fade-out { from { opacity: 1; } to { opacity: 0; } }
+/* Offering plate: one account's details leaving, the next arriving, and the new number flashing gold */
+@keyframes rv-plate-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-0.18em); } }
+@keyframes rv-plate-in { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
+@keyframes rv-plate-flash {
+  0% { color: #fff; text-shadow: 0 0.06em 0.12em rgba(0, 0, 40, 0.85); }
+  25%, 55% { color: #ffe14d; text-shadow: 0 0 0.35em rgba(255, 215, 80, 0.95), 0 0 0.9em rgba(255, 190, 40, 0.7); }
+  100% { color: #fff; text-shadow: 0 0.06em 0.12em rgba(0, 0, 40, 0.85); }
+}
+/* Target giving: a new pledge's line popping in, the gold light sweeping the strip when the target is reached */
+@keyframes rv-pledge-pop { 0% { opacity: 0; transform: translateY(0.4em) scale(0.92); } 18% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0.85; } }
+.rv-pledge-pop { animation: rv-pledge-pop 4s ease-out both; }
+@keyframes rv-target-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+.rv-target-sweep { background: linear-gradient(100deg, transparent 30%, rgba(255, 230, 120, 0.55) 50%, transparent 70%) no-repeat; background-size: 45% 100%; animation: rv-target-sweep 1.6s ease-in-out 3; }
+@keyframes rv-target-glow { 0%, 100% { text-shadow: 0 0 0.15em rgba(255, 215, 80, 0.6); } 50% { text-shadow: 0 0 0.5em rgba(255, 225, 120, 1), 0 0 1.2em rgba(255, 190, 40, 0.8); } }
+.rv-target-glow { animation: rv-target-glow 1.2s ease-in-out infinite; }
+@keyframes rv-merge-in { from { opacity: 0; transform: scale(1.04); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes rv-merge-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: scale(0.97); filter: blur(6px); } }
+@keyframes rv-wipe-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes rv-appear-at-half { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes rv-vanish-at-half { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes rv-stinger-sweep {
+  0% { transform: translateX(-110%) skewX(-12deg); }
+  42%, 58% { transform: translateX(0) skewX(-12deg); }
+  100% { transform: translateX(110%) skewX(-12deg); }
+}

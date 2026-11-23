@@ -1,15 +1,26 @@
 import { AnnouncementItem } from './sampleAnnouncements';
-export type { AnnouncementItem };
+import { RhapsodySlideItem } from './sampleRhapsody';
+export type { AnnouncementItem, RhapsodySlideItem };
 
 export interface GivingAccount {
   id: string;
-  purpose: string;
+  /** Older accounts only: a label shown on top before the account name took that place */
+  purpose?: string;
   bankName: string;
   accountNumber: string;
   accountName: string;
   bankName2?: string;
   accountNumber2?: string;
   accountName2?: string;
+  /** The plate's title tab (default: "TO GIVE USING BANK TRANSFER (NAIRA)") */
+  title?: string;
+  /**
+   * Bank transfer (default) or Espees, LoveWorld's digital currency: givers enter the ministry's Espees code
+   * in the Espees app. For Espees, accountNumber holds the code and bankName is always ESPEES_BANK_LABEL.
+   */
+  kind?: 'bank' | 'espees';
+  /** How it shows in Ribbon mode: the broadcast plate (default) or the older full-width band */
+  style?: 'plate' | 'band';
 }
 
 export interface PledgeEntry {
@@ -27,6 +38,8 @@ export interface PledgeCampaign {
   currency: string;
   mode: 'countdown' | 'progress'; // 'countdown' = balance to zero, 'progress' = raised towards target
   pledges: PledgeEntry[];
+  /** Show the giver's name with a new pledge on screen (off by default: some givers prefer not to be named) */
+  showNames?: boolean;
 }
 
 export const DEFAULT_PLEDGE_CAMPAIGN: PledgeCampaign = {
@@ -43,16 +56,25 @@ export const DEFAULT_PLEDGE_CAMPAIGN: PledgeCampaign = {
 };
 
 export interface VerseItem {
+  /** Set when this is a KJV stand-in because the translation asked for couldn't be served */
+  fallbackFor?: string;
   isAnnouncement?: boolean;
   announcement?: AnnouncementItem;
   isGiving?: boolean;
   givingAccount?: GivingAccount;
   isSong?: boolean;
   songLines?: string[];
+  /** Song slides only: every slide of the song, so each slide is drawn at one size for the whole song */
+  songSlides?: string[][];
   isTimer?: boolean;
-  timerTitle?: string;
   isPledgeTracker?: boolean;
   pledgeCampaign?: PledgeCampaign;
+  /** Quick Recall: when this scripture was last on the screens (ms) */
+  shownAt?: number;
+  /** In Preview: go live as the strip or full screen (set by "Preview Strip / Full screen"; otherwise unchanged) */
+  goLiveAs?: 'full' | 'lower-third';
+  isRhapsody?: boolean;
+  rhapsodySlide?: RhapsodySlideItem;
   id: string;
   book: string;
   chapter: number;
@@ -72,6 +94,9 @@ export interface SlideTemplate {
   fontFamily: string;
   accentColor: string;
   isLowerThird?: boolean;
+  /** The strip (30% / 35%) under this look, when it is not the picture or the full-screen background */
+  strip?: string;
+  stripRim?: string;
   badge?: string;
 }
 
@@ -95,13 +120,13 @@ export const SAMPLE_VERSES: VerseItem[] = [
     text: 'And if it seem evil unto you to serve the LORD, choose you this day whom ye will serve; whether the gods which your fathers served that were on the other side of the flood, or the gods of the Amorites, in whose land ye dwell: but as for me and my house, we will serve the LORD.'
   },
   {
-    id: 'acts-16-11-niv',
+    id: 'acts-16-11-bsb',
     book: 'Acts',
     chapter: 16,
     verse: 11,
-    translation: 'NIV',
+    translation: 'BSB',
     confidence: 91,
-    text: 'From Troas we put out to sea and sailed straight for Samothrace, and the next day on to Neapolis.'
+    text: 'We sailed from Troas straight to Samothrace, and the following day on to Neapolis.'
   },
   {
     id: 'romans-8-28-amp',
@@ -134,6 +159,49 @@ export const SAMPLE_VERSES: VerseItem[] = [
 
 export const SAMPLE_TEMPLATES: SlideTemplate[] = [
   {
+    // Each kind of content keeps the church's own strip (songs, notices, scripture); full screen is the night sky
+    id: 'church-defaults',
+    name: 'Church defaults',
+    category: 'broadcast',
+    backgroundImage: '/backdrops/night_sky_stars.jpg',
+    backgroundStyle: 'radial-gradient(ellipse at bottom, #1b2735 0%, #090a0f 100%)',
+    fontFamily: 'Outfit, Inter, sans-serif',
+    accentColor: '#fde047',
+    badge: 'DEFAULT'
+  },
+  {
+    id: 'royal-praise',
+    name: 'Royal Praise',
+    category: 'worship',
+    backgroundStyle: 'radial-gradient(ellipse at 50% 40%, #5a2093 0%, #3a1670 45%, #120a33 100%)',
+    strip: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.26) 100%), linear-gradient(90deg, #741d84 0%, #5a2093 45%, #233f98 88%, #174aa0 100%)',
+    fontFamily: 'Outfit, Inter, sans-serif',
+    accentColor: '#fde047',
+    badge: 'PRAISE'
+  },
+  {
+    id: 'midnight-gold',
+    name: 'Midnight Gold',
+    category: 'worship',
+    backgroundStyle: 'radial-gradient(ellipse 70% 55% at 50% 100%, rgba(251,191,36,0.30) 0%, rgba(251,191,36,0) 70%), radial-gradient(ellipse at 50% 30%, #18224a 0%, #070a18 100%)',
+    strip: 'radial-gradient(ellipse 60% 140% at 50% 120%, rgba(251,191,36,0.28) 0%, rgba(251,191,36,0) 70%), linear-gradient(90deg, #0a0f24 0%, #121a3a 50%, #0a0f24 100%)',
+    stripRim: 'linear-gradient(90deg, #b7791f 0%, #f6c453 50%, #b7791f 100%)',
+    fontFamily: 'Outfit, Inter, sans-serif',
+    accentColor: '#f6c453',
+    badge: 'GOLD'
+  },
+  {
+    id: 'crimson-glory',
+    name: 'Crimson Glory',
+    category: 'worship',
+    backgroundStyle: 'radial-gradient(ellipse at 50% 40%, #7c1636 0%, #4a0c21 50%, #16040a 100%)',
+    strip: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, rgba(0,0,0,0.25) 100%), linear-gradient(90deg, #3d0a1a 0%, #6e1230 45%, #7c1636 55%, #3d0a1a 100%)',
+    stripRim: 'linear-gradient(90deg, #c08a1e 0%, #f6c453 50%, #c08a1e 100%)',
+    fontFamily: 'Outfit, Inter, sans-serif',
+    accentColor: '#f6c453',
+    badge: 'CRIMSON'
+  },
+  {
     id: 'starry-night-sky',
     name: 'Night Sky & Stars',
     category: 'worship',
@@ -154,16 +222,6 @@ export const SAMPLE_TEMPLATES: SlideTemplate[] = [
     badge: 'COSMIC'
   },
   {
-    id: 'golden-divine-rays',
-    name: 'Divine Glory Rays',
-    category: 'broadcast',
-    backgroundImage: '/backdrops/golden_divine_rays.jpg',
-    backgroundStyle: 'linear-gradient(135deg, #451a03 0%, #1c1917 100%)',
-    fontFamily: 'Outfit, Inter, sans-serif',
-    accentColor: '#fef08a',
-    badge: 'DIVINE'
-  },
-  {
     id: 'royal-aurora-worship',
     name: 'Royal Aurora',
     category: 'worship',
@@ -172,16 +230,6 @@ export const SAMPLE_TEMPLATES: SlideTemplate[] = [
     fontFamily: 'Outfit, Inter, sans-serif',
     accentColor: '#e879f9',
     badge: 'AURORA'
-  },
-  {
-    id: 'sanctuary-golden-bokeh',
-    name: 'Sanctuary Cathedral',
-    category: 'broadcast',
-    backgroundImage: '/backdrops/sanctuary_golden_bokeh.jpg',
-    backgroundStyle: 'radial-gradient(ellipse at center, #1e1b4b 0%, #020617 100%)',
-    fontFamily: 'Outfit, Inter, sans-serif',
-    accentColor: '#f59e0b',
-    badge: 'SANCTUARY'
   },
   {
     id: 'loveworld-ribbon',

@@ -1,14 +1,19 @@
 import React from 'react';
-import { BookOpen, Music, Megaphone, CreditCard, Clock, Target } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { VerseItem, SlideTemplate } from '../data/sampleData';
 import { useStudioState, RibbonHeightMode } from '../stores/studioStore';
 import { getCampaignStats } from '../utils/pledgeUtils';
+import { stripKindOf, stripLook } from '../utils/stripStyles';
 import { ScriptureRibbonContent } from './ribbon/ScriptureRibbonContent';
 import { SongLyricsRibbonContent } from './ribbon/SongLyricsRibbonContent';
 import { TargetGivingRibbonContent } from './ribbon/TargetGivingRibbonContent';
 import { GivingRibbonContent } from './ribbon/GivingRibbonContent';
+import { GivingPlate } from './ribbon/GivingPlate';
+import { isGivingPlate } from '../utils/givingText';
 import { AnnouncementRibbonContent } from './ribbon/AnnouncementRibbonContent';
 import { TimerRibbonContent } from './ribbon/TimerRibbonContent';
+import { RhapsodyRibbonContent } from './ribbon/RhapsodyRibbonContent';
+import { resolveTimerTitle } from '../utils/timerTitles';
 
 export interface LoveWorldRibbonProps {
   verse: VerseItem;
@@ -26,13 +31,17 @@ export const LoveWorldRibbon: React.FC<LoveWorldRibbonProps> = ({
   const { state } = useStudioState();
   const isSong = Boolean(verse.isSong);
   const isAnnouncement = Boolean(verse.isAnnouncement);
+  const isRhapsody = Boolean(verse.isRhapsody && verse.rhapsodySlide);
   const isGiving = Boolean(verse.isGiving || verse.givingAccount);
   const isTimer = Boolean(verse.isTimer);
   const isPledgeTracker = Boolean(verse.isPledgeTracker);
+  // Only the timer keeps the round emblem; everything else uses the full width
+  const hasEmblem = isTimer;
 
   const campaign = verse.pledgeCampaign || state.pledgeCampaign;
   const campaignStats = isPledgeTracker && campaign ? getCampaignStats(campaign) : null;
   const ann = verse.announcement;
+  const rhapsodySlide = verse.rhapsodySlide;
   const giving = verse.givingAccount;
 
   const rawLines = verse.songLines || (verse.text ? verse.text.split('\n') : []);
@@ -49,161 +58,110 @@ export const LoveWorldRibbon: React.FC<LoveWorldRibbonProps> = ({
     ? 'h-[35vh] max-h-[35vh]'
     : 'h-[30vh] max-h-[30vh]';
 
+  // An offering account shows as a plate over the camera, not as a full-width strip
+  if (isGiving && giving && isGivingPlate(giving)) {
+    return (
+      <div className={`w-full relative select-none animate-slide-up ${heightClass}`}>
+        <GivingPlate giving={giving} isCompact={isCompact} is35={is35} />
+      </div>
+    );
+  }
+
+  // The strip's paint: the church's own strip for this kind of content, or the chosen look's
+  const look = stripLook(template, stripKindOf(verse));
+  const rimStyle: React.CSSProperties = {
+    height: isCompact ? Math.max(1, look.rimPx * 0.3) : look.rimPx,
+    background: look.rim,
+    boxShadow: look.rimGlow
+  };
+  const emblemIcon = isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-7 h-7 md:w-8 md:h-8' : 'w-6 h-6 md:w-7 md:h-7';
+
   return (
     <div
       className={`w-full relative overflow-hidden select-none animate-slide-up flex flex-col transition-all duration-300 ${heightClass}`}
       style={{ fontFamily: template?.fontFamily || 'Outfit, Inter, sans-serif' }}
     >
-      {/* 1. Golden Glowing Top Rim Line (uses template accentColor) */}
-      <div
-        className="h-[3px] md:h-[4px] w-full shrink-0 shadow-lg"
-        style={{
-          background: `linear-gradient(90deg, ${accentColor} 0%, #eab308 50%, ${accentColor} 100%)`,
-          boxShadow: `0 -2px 15px ${accentColor}90`
-        }}
-      />
+      {/* 1. Top rim line */}
+      <div className="w-full shrink-0" style={rimStyle} />
 
-      {/* 2. Main Broadcast Ribbon Body with Dynamic Template Backdrop */}
+      {/* 2. Strip body */}
       <div
         className={`w-full relative flex-1 flex items-center justify-between transition-all duration-300 overflow-hidden ${
-          isCompact
+          !hasEmblem
+            ? isCompact
+              ? 'py-0.5 px-2'
+              : 'py-1 px-3 md:px-5'
+            : isCompact
             ? is35
               ? 'py-1 px-3'
               : 'py-0.5 px-2.5'
             : is35
-            ? 'py-2.5 md:py-3.5 px-6 md:px-12'
-            : 'py-2 md:py-2.5 px-6 md:px-12'
+            ? 'py-1.5 md:py-2 px-5 md:px-8'
+            : 'py-1 md:py-1.5 px-4 md:px-8'
         }`}
-        style={{
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.8)'
-        }}
+        style={{ boxShadow: '0 8px 32px rgba(0, 0, 0, 0.8)' }}
       >
-        {/* Template Image or Gradient Background */}
-        {template?.backgroundImage ? (
+        <div className="absolute inset-0 pointer-events-none" style={{ background: look.background }} />
+        {look.image && (
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <img
-              src={template.backgroundImage}
-              alt=""
-              className={`w-full h-full object-cover object-bottom scale-105 filter ${
-                isSong ? 'brightness-100 contrast-105' : 'brightness-75 contrast-110'
-              }`}
-            />
-            {/* Rich gradient overlay so text remains razor sharp */}
-            <div
-              className={`absolute inset-0 ${
-                isSong
-                  ? 'bg-gradient-to-r from-slate-950/40 via-purple-950/30 to-slate-950/40'
-                  : 'bg-gradient-to-r from-slate-950/90 via-purple-950/80 to-slate-950/90'
-              } backdrop-blur-[0.5px]`}
-            />
+            <img src={look.image} alt="" className="w-full h-full object-cover object-center" />
+            <div className="absolute inset-0" style={{ background: look.overlay }} />
           </div>
-        ) : (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                template?.backgroundStyle ||
-                'linear-gradient(90deg, #9d174d 0%, #86198f 30%, #581c87 70%, #1e1b4b 100%)'
-            }}
-          />
         )}
 
-        {/* Subtle Ambient Glow Overlays */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(244,114,182,0.2)_0%,transparent_60%)] pointer-events-none" />
-        <div className="absolute right-0 top-0 bottom-0 w-48 bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.15)_0%,transparent_70%)] pointer-events-none" />
+        {/* Soft ambient glow */}
+        <div className="absolute inset-0 opacity-40 bg-[radial-gradient(ellipse_at_top_left,rgba(244,114,182,0.2)_0%,transparent_60%)] pointer-events-none" />
+        <div className="absolute right-0 opacity-40 top-0 bottom-0 w-48 bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.15)_0%,transparent_70%)] pointer-events-none" />
 
-        {/* Left Section: Golden Emblem with template accent color */}
-        <div className="flex items-center gap-4 relative z-10 shrink-0">
-          <div
-            className={`rounded-full p-[2.5px] shadow-lg flex items-center justify-center shrink-0 transition-all duration-300 ${
-              isCompact ? (is35 ? 'w-10 h-10' : 'w-7 h-7') : is35 ? 'w-16 h-16 md:w-20 md:h-20' : 'w-14 h-14 md:w-16 md:h-16'
-            }`}
-            style={{
-              background: isTimer
-                ? 'linear-gradient(135deg, #ef4444, #991b1b)'
-                : `linear-gradient(135deg, ${accentColor}, #d97706)`,
-              boxShadow: isTimer
-                ? '0 0 20px rgba(239, 68, 68, 0.45)'
-                : `0 0 20px ${accentColor}40`
-            }}
-          >
+        {/* Left: emblem (timer and pledge tracker only) */}
+        {hasEmblem && (
+          <div className="flex items-center gap-4 relative z-10 shrink-0">
             <div
-              className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center font-bold"
-              style={{ color: isTimer ? '#ef4444' : accentColor }}
+              className={`rounded-full p-[2.5px] shadow-lg flex items-center justify-center shrink-0 transition-all duration-300 ${
+                isCompact ? (is35 ? 'w-10 h-10' : 'w-7 h-7') : is35 ? 'w-14 h-14 md:w-16 md:h-16' : 'w-12 h-12 md:w-14 md:h-14'
+              }`}
+              style={{
+                background: isTimer ? 'linear-gradient(135deg, #ef4444, #991b1b)' : `linear-gradient(135deg, ${accentColor}, #d97706)`,
+                boxShadow: isTimer ? '0 0 20px rgba(239, 68, 68, 0.45)' : `0 0 20px ${accentColor}40`
+              }}
             >
-              {isPledgeTracker ? (
-                <Target className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              ) : isTimer ? (
-                <Clock className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              ) : isGiving ? (
-                <CreditCard className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              ) : isAnnouncement ? (
-                <Megaphone className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              ) : isSong ? (
-                <Music className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              ) : (
-                <BookOpen className={isCompact ? (is35 ? 'w-5 h-5' : 'w-3.5 h-3.5') : is35 ? 'w-8 h-8 md:w-10 md:h-10' : 'w-7 h-7 md:w-8 md:h-8'} />
-              )}
+              <div
+                className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center font-bold"
+                style={{ color: isTimer ? '#ef4444' : accentColor }}
+              >
+                <Clock className={emblemIcon} />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Center Section: Dedicated Slot Router to Isolated Components */}
-        <div className={`flex-1 ${isCompact ? 'px-2 md:px-3' : 'px-4 md:px-8'} text-center relative z-10 overflow-hidden h-full flex flex-col justify-center`}>
+        {/* Center: the content for this kind of item */}
+        <div className={`flex-1 ${!hasEmblem ? 'px-0' : isCompact ? 'px-2 md:px-3' : 'px-2 md:px-4'} text-center relative z-10 overflow-hidden h-full flex flex-col justify-center`}>
           {isPledgeTracker && campaign && campaignStats ? (
-            <TargetGivingRibbonContent
-              campaign={campaign}
-              campaignStats={campaignStats}
-              isCompact={isCompact}
-              is35={is35}
-            />
+            <TargetGivingRibbonContent campaign={campaign} campaignStats={campaignStats} isCompact={isCompact} is35={is35} />
           ) : isTimer ? (
-            <TimerRibbonContent
-              timerSeconds={state.timerSeconds}
-              isCompact={isCompact}
-              is35={is35}
-            />
+            <TimerRibbonContent timerSeconds={state.timerSeconds} title={resolveTimerTitle(state.timerTitle)} isCompact={isCompact} is35={is35} />
           ) : isGiving && giving ? (
-            <GivingRibbonContent
-              giving={giving}
-              isCompact={isCompact}
-              is35={is35}
-            />
+            <GivingRibbonContent giving={giving} isCompact={isCompact} is35={is35} />
           ) : isAnnouncement && ann ? (
-            <AnnouncementRibbonContent
-              announcement={ann}
-              isCompact={isCompact}
-              is35={is35}
-            />
+            <AnnouncementRibbonContent announcement={ann} isCompact={isCompact} is35={is35} />
+          ) : isRhapsody && rhapsodySlide ? (
+            <RhapsodyRibbonContent slide={rhapsodySlide} isCompact={isCompact} is35={is35} />
           ) : isSong ? (
-            <SongLyricsRibbonContent
-              verse={verse}
-              isCompact={isCompact}
-              is35={is35}
-            />
+            <SongLyricsRibbonContent verse={verse} isCompact={isCompact} is35={is35} />
           ) : (
-            <ScriptureRibbonContent
-              verse={verse}
-              isCompact={isCompact}
-              is35={is35}
-              template={template}
-            />
+            <ScriptureRibbonContent verse={verse} isCompact={isCompact} is35={is35} template={template} />
           )}
         </div>
 
-        {/* Right Section: Empty Spacer to maintain perfect optical balance with the left emblem */}
-        <div
-          className={`shrink-0 pointer-events-none ${
-            isCompact
-              ? is35
-                ? 'w-10'
-                : 'w-7'
-              : is35
-              ? 'w-16 md:w-20'
-              : 'w-14 md:w-16'
-          }`}
-        />
+        {/* Right: spacer balancing the emblem */}
+        {hasEmblem && (
+          <div className={`shrink-0 pointer-events-none ${isCompact ? (is35 ? 'w-10' : 'w-7') : is35 ? 'w-14 md:w-16' : 'w-12 md:w-14'}`} />
+        )}
       </div>
+
+      {/* 3. Bottom rim line */}
+      <div className="w-full shrink-0" style={rimStyle} />
     </div>
   );
 };

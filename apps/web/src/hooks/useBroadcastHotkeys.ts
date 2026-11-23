@@ -1,7 +1,10 @@
 
 import { useEffect } from 'react';
 import { StudioState } from '../stores/studioStore';
-import { fetchScripturePassage } from '../services/bibleService';
+import { fetchScripturePassage, translationToContinue, verseFromResult } from '../services/bibleService';
+import { DEFAULT_ACTIVE_COVER } from '../data/sampleCovers';
+import { TRANSLATION_HOTKEYS } from '../data/translations';
+import { beginLiveChange, samePassage } from '../services/liveChange';
 
 interface HotkeyOptions {
   state: StudioState;
@@ -9,15 +12,6 @@ interface HotkeyOptions {
   onShowToast?: (msg: string) => void;
   onSwitchTranslation?: (tr: string) => void;
 }
-
-const TRANSLATION_KEYS: Record<string, string> = {
-  '1': 'KJV',
-  '2': 'NIV',
-  '3': 'AMP',
-  '4': 'NLT',
-  '5': 'MSG',
-  '6': 'NKJV'
-};
 
 export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchTranslation }: HotkeyOptions) {
   useEffect(() => {
@@ -38,7 +32,8 @@ export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchT
             stagedVerse: null,
             isOnAir: true,
             isTextCleared: false,
-            isBlackout: false
+            isBlackout: false,
+            ...(staged.goLiveAs ? { displayMode: staged.goLiveAs } : {})
           });
           onShowToast?.(`⚡ APPROVED & PROJECTED: ${staged.book} ${staged.chapter}:${staged.verse} (${staged.translation})`);
         } else {
@@ -75,58 +70,49 @@ export function useBroadcastHotkeys({ state, updateState, onShowToast, onSwitchT
         return;
       }
 
-      // [ArrowRight] -> Next Verse (fetches real scripture text)
-      if (e.code === 'ArrowRight') {
+      // [B] or [b] -> Emergency cover: block the whole projector screen with the last-used flier
+      if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault();
+        const willCover = !state.activeCover?.isOnAir;
+        updateState((prev) => ({
+          ...prev,
+          activeCover: { ...(prev.activeCover || DEFAULT_ACTIVE_COVER), isOnAir: !prev.activeCover?.isOnAir }
+        }));
+        onShowToast?.(willCover ? '🛡️ COVER ON — projector screen blocked (B)' : '🛡️ COVER OFF (B)');
+        return;
+      }
+
+      // [ArrowRight] / [ArrowLeft] -> Next / Previous Verse (fetches real scripture text)
+      if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
         e.preventDefault();
         const v = state.activeVerse;
-        if (!v || v.isSong || v.isAnnouncement) return;
-        const targetVerse = v.verse + 1;
-        fetchScripturePassage(v.book, v.chapter, targetVerse, v.translation).then((res) => {
+        const delta = e.code === 'ArrowRight' ? 1 : -1;
+        // Only Bible verses step (a Rhapsody reading or giving account isn't a chapter to step through)
+        if (!v || v.isSong || v.isAnnouncement || v.isRhapsody || v.isGiving) return;
+        if (v.verse + delta < 1) return;
+        const targetVerse = v.verse + delta;
+        const isLatest = beginLiveChange();
+        // Keep the translation on screen (or the one asked for, if this verse was a KJV stand-in)
+        fetchScripturePassage(v.book, v.chapter, targetVerse, translationToContinue(v)).then((res) => {
+          if (!isLatest()) return; // a newer key press / change wins
           if (res.source === 'not_found' || !res.text) {
             onShowToast?.(`⚠️ No verse ${targetVerse} in ${v.book} ${v.chapter}`);
             return;
           }
-          updateState({
-            activeVerse: {
-              ...v,
-              id: `${v.book}-${v.chapter}-${targetVerse}-${v.translation}`.toLowerCase(),
-              verse: targetVerse,
-              text: res.text
-            }
-          });
-          onShowToast?.(`▶ NEXT VERSE: ${v.book} ${v.chapter}:${targetVerse} (→)`);
+          updateState((prev) => (samePassage(prev.activeVerse, v) ? { ...prev, activeVerse: { ...v, ...verseFromResult(res) } } : prev));
+          onShowToast?.(
+            delta > 0
+              ? `▶ NEXT VERSE: ${v.book} ${v.chapter}:${targetVerse} (→)`
+              : `◀ PREV VERSE: ${v.book} ${v.chapter}:${targetVerse} (←)`
+          );
         });
         return;
       }
 
-      // [ArrowLeft] -> Previous Verse (fetches real scripture text)
-      if (e.code === 'ArrowLeft') {
+      // Number keys [1] - [9] -> Hot-swap Translations & Live Verse Text
+      if (TRANSLATION_HOTKEYS[e.key]) {
         e.preventDefault();
-        const v = state.activeVerse;
-        if (!v || v.isSong || v.isAnnouncement || v.verse <= 1) return;
-        const targetVerse = v.verse - 1;
-        fetchScripturePassage(v.book, v.chapter, targetVerse, v.translation).then((res) => {
-          if (res.source === 'not_found' || !res.text) {
-            onShowToast?.(`⚠️ No verse ${targetVerse} in ${v.book} ${v.chapter}`);
-            return;
-          }
-          updateState({
-            activeVerse: {
-              ...v,
-              id: `${v.book}-${v.chapter}-${targetVerse}-${v.translation}`.toLowerCase(),
-              verse: targetVerse,
-              text: res.text
-            }
-          });
-          onShowToast?.(`◀ PREV VERSE: ${v.book} ${v.chapter}:${targetVerse} (←)`);
-        });
-        return;
-      }
-
-      // Number keys [1] - [6] -> Hot-swap Translations & Live Verse Text
-      if (TRANSLATION_KEYS[e.key]) {
-        e.preventDefault();
-        const tr = TRANSLATION_KEYS[e.key];
+        const tr = TRANSLATION_HOTKEYS[e.key];
         if (onSwitchTranslation) {
           onSwitchTranslation(tr);
         } else {

@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Eye, BookOpen } from 'lucide-react';
 import { BIBLE_METADATA, getBookChaptersCount, CanonicalBibleBook, normalizeBibleBook } from '../data/bibleMetadata';
-import { fetchScripturePassage, getChapterVersesCount } from '../services/bibleService';
+import { fetchScripturePassage, getChapterVersesCount, verseFromResult } from '../services/bibleService';
 import { StudioState } from '../stores/studioStore';
+import { TRANSLATION_GROUPS } from '../data/translations';
+
+// Grouped by language for the dropdown: English first, then Yorùbá / Igbo / Hausa
 
 interface ManualScriptureDropdownBarProps {
   state: StudioState;
@@ -10,8 +13,6 @@ interface ManualScriptureDropdownBarProps {
   onShowToast?: (msg: string) => void;
   isCompact?: boolean;
 }
-
-const TRANSLATIONS = ['KJV', 'NIV', 'AMP', 'NLT', 'MSG', 'NKJV', 'ESV'];
 
 export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProps> = ({
   state,
@@ -113,55 +114,30 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         return;
       }
 
-      const verifiedVerse = {
-        id: `${selectedBook}-${selectedChapter}-${selectedVerse}-${selectedTranslation}`.toLowerCase(),
-        book: selectedBook,
-        chapter: selectedChapter,
-        verse: selectedVerse,
-        translation: selectedTranslation,
-        confidence: 100,
-        text: result.text
-      };
+      const verifiedVerse = { ...verseFromResult(result), confidence: 100 };
 
       if (goLive) {
-        if (!state.isAutoLive) {
-          // Supervised Mode: Stage safely into Preview Deck, do not project automatically!
-          updateState((prev) => ({
-            ...prev,
-            stagedVerse: verifiedVerse,
-            selectedTranslation,
-            bibleNavigation: {
-              ...prev.bibleNavigation,
-              book: selectedBook,
-              chapter: selectedChapter,
-              verse: selectedVerse,
-              translation: selectedTranslation
-            }
-          }));
-          onShowToast?.(`🛡 STAGED: ${selectedBook} ${selectedChapter}:${selectedVerse} (${selectedTranslation}) · Click Accept or Press Space to Project`);
-        } else {
-          // Auto-live Mode: Goes immediately to active projection
-          updateState((prev) => ({
-            ...prev,
-            activeVerse: verifiedVerse,
-            stagedVerse: null,
-            selectedTranslation,
-            bibleNavigation: {
-              ...prev.bibleNavigation,
-              book: selectedBook,
-              chapter: selectedChapter,
-              verse: selectedVerse,
-              translation: selectedTranslation
-            },
-            isOnAir: true,
-            isTextCleared: false,
-            isBlackout: false,
-            detectedAlert: null
-          }));
-          onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${selectedVerse} (${selectedTranslation})`);
-        }
+        // Manual selection is a conscious action: Push directly live to auditorium projector
+        updateState((prev) => ({
+          ...prev,
+          activeVerse: verifiedVerse,
+          stagedVerse: null,
+          selectedTranslation,
+          bibleNavigation: {
+            ...prev.bibleNavigation,
+            book: selectedBook,
+            chapter: selectedChapter,
+            verse: selectedVerse,
+            translation: selectedTranslation
+          },
+          isOnAir: true,
+          isTextCleared: false,
+          isBlackout: false,
+          detectedAlert: null
+        }));
+        onShowToast?.(`⚡ LIVE: ${selectedBook} ${selectedChapter}:${selectedVerse} (${result.translation})`);
       } else {
-        // Preview button: Stages it safely without projecting
+        // Preview button: Stages it safely into Preview Deck without projecting
         updateState((prev) => ({
           ...prev,
           stagedVerse: verifiedVerse,
@@ -174,7 +150,7 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
             translation: selectedTranslation
           }
         }));
-        onShowToast?.(`👁 STAGED IN PREVIEW: ${selectedBook} ${selectedChapter}:${selectedVerse}`);
+        onShowToast?.(`👁 PREVIEW: ${selectedBook} ${selectedChapter}:${selectedVerse} in Preview Deck`);
       }
     } catch (err) {
       console.error(err);
@@ -255,10 +231,14 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         onChange={(e) => handleTranslationChange(e.target.value)}
         className="bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-amber-300 font-bold focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
       >
-        {TRANSLATIONS.map(tr => (
-          <option key={tr} value={tr}>
-            {tr}
-          </option>
+        {TRANSLATION_GROUPS.map((group) => (
+          <optgroup key={group.language} label={group.language}>
+            {group.translations.map((t) => (
+              <option key={t.code} value={t.code} title={t.name}>
+                {t.code}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
 
@@ -277,11 +257,11 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         <button
           onClick={() => executeSelection(true)}
           disabled={isLoading}
-          className="flex items-center gap-1 px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition shadow-md"
-          title={state.isAutoLive ? "Push this scripture live to the auditorium projector" : "Stage this scripture safely in preview"}
+          className="flex items-center gap-1 px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition shadow-md cursor-pointer"
+          title="Push this scripture live to the auditorium projector"
         >
           <Play className="w-3 h-3 fill-current" />
-          <span>{state.isAutoLive ? 'Push Live' : 'Stage Verse'}</span>
+          <span>Push Live</span>
         </button>
       </div>
     </div>

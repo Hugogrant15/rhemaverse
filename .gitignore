@@ -39,3 +39,9 @@ Thumbs.db
 # Vite temp
 .vite/
 .vite-temp/
+
+# Media library uploaded on the media PC (videos/fliers + catalogue)
+apps/server/media/
+
+# Photos/videos of the church AV setup (reference only, never committed)
+church-setup-media/

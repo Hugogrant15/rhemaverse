@@ -1,18 +1,31 @@
 import React, { useState } from 'react';
-import { Search, Check, ChevronDown, ChevronUp, Clock, Play, Pause, RotateCcw, AlertTriangle, Send, History, Sparkles, X, Plus, Tv, Layers, Target, Keyboard } from 'lucide-react';
-import { SAMPLE_TEMPLATES, SlideTemplate, VerseItem } from '../data/sampleData';
+import { ChevronDown, ChevronUp, Clock, Play, Pause, RotateCcw, AlertTriangle, Send, History, X, Plus, Tv, Layers, Target, SlidersVertical } from 'lucide-react';
+import { AudioMixerPanel } from './AudioMixerPanel';
+import { VerseItem } from '../data/sampleData';
 import { StudioState } from '../stores/studioStore';
 import { TargetGivingShelf } from './TargetGivingShelf';
+import { DEFAULT_TIMER_TITLE, loadTimerTitlePresets, saveTimerTitlePresets } from '../utils/timerTitles';
+import { freshRecall } from '../utils/quickRecall';
 
 interface TemplateShelfProps {
   state: StudioState;
   updateState: (updater: Partial<StudioState> | ((prev: StudioState) => StudioState)) => void;
-  onOpenHotkeys?: () => void;
 }
 
-type ShelfTab = 'Templates' | 'Target Giving' | 'Timer' | 'Stage Messages' | 'Quick Recall';
+// In-service tools, one click away. (Slide looks moved to the Look picker under Program.)
+type ShelfTab = 'Timer' | 'Stage Messages' | 'Target Giving' | 'Quick Recall' | 'Audio';
 
-const CORE_TABS: ShelfTab[] = ['Templates', 'Target Giving', 'Timer', 'Stage Messages', 'Quick Recall'];
+const CORE_TABS: ShelfTab[] = ['Timer', 'Stage Messages', 'Target Giving', 'Quick Recall', 'Audio'];
+const OPEN_KEY = 'rv_tools_drawer'; // per-viewer convenience: which tool was left open
+
+function loadOpenTab(): ShelfTab | null {
+  try {
+    const saved = localStorage.getItem(OPEN_KEY);
+    return CORE_TABS.includes(saved as ShelfTab) ? (saved as ShelfTab) : null;
+  } catch {
+    return null;
+  }
+}
 
 const TIMER_PRESETS = [
   { label: '5 Min (Pre-Service)', seconds: 300 },
@@ -31,10 +44,17 @@ const STAGE_MESSAGE_PRESETS = [
   'Altar Call Ready'
 ];
 
-export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState, onOpenHotkeys }) => {
-  const [activeTab, setActiveTab] = useState<ShelfTab>('Templates');
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState }) => {
+  const [openTab, setOpenTab] = useState<ShelfTab | null>(loadOpenTab);
+  const activeTab: ShelfTab = openTab ?? 'Timer';
+  const isCollapsed = openTab === null;
+  const showTab = (tab: ShelfTab | null) => {
+    setOpenTab(tab);
+    try {
+      if (tab) localStorage.setItem(OPEN_KEY, tab);
+      else localStorage.removeItem(OPEN_KEY);
+    } catch {}
+  };
   const [customStageMsg, setCustomStageMsg] = useState('');
   const [customMinutes, setCustomMinutes] = useState('35');
   const [customPresets, setCustomPresets] = useState<Array<{ label: string; seconds: number }>>(() => {
@@ -46,21 +66,6 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
       }
     } catch {}
     return TIMER_PRESETS;
-  });
-
-  const selectTemplate = (template: SlideTemplate) => {
-    updateState({
-      activeTemplate: template,
-      displayMode: template.isLowerThird ? 'lower-third' : 'full',
-      isTextCleared: false,
-      isBlackout: false
-    });
-  };
-
-  const filteredTemplates = SAMPLE_TEMPLATES.filter((tmpl) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return tmpl.name.toLowerCase().includes(q) || (tmpl.badge && tmpl.badge.toLowerCase().includes(q));
   });
 
   // Timer controls
@@ -83,6 +88,20 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
       return updated;
     });
     handleSetTimer(totalSecs);
+  };
+
+  // Heading above the countdown: typed freely; quick-picks are the operator's own list
+  const [titlePresets, setTitlePresets] = useState<string[]>(loadTimerTitlePresets);
+  const currentTitle = state.timerTitle ?? DEFAULT_TIMER_TITLE;
+  const updateTitlePresets = (next: string[]) => {
+    setTitlePresets(next);
+    saveTimerTitlePresets(next);
+  };
+  const handleSaveTitlePreset = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const title = currentTitle.trim().toUpperCase();
+    if (!title || titlePresets.includes(title)) return;
+    updateTitlePresets([...titlePresets, title]);
   };
 
   const handleToggleTimer = () => {
@@ -108,7 +127,9 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
     updateState({ stageMessage: null });
   };
 
-  // Quick Recall push
+  // Quick Recall: a click puts the scripture in Preview (Go Live / Space to show it); "Live" sends it straight out
+  const recallList = freshRecall(state.quickRecallList);
+  const handlePreviewRecallVerse = (verse: VerseItem) => updateState({ stagedVerse: verse });
   const handlePushRecallVerse = (verse: VerseItem) => {
     updateState({
       activeVerse: verse,
@@ -117,6 +138,8 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
       isBlackout: false
     });
   };
+  const recallTime = (v: VerseItem) => (v.shownAt ? new Date(v.shownAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+  const recallRef = (v: VerseItem) => `${v.book} ${v.chapter}:${v.verse}${v.endVerse && v.endVerse > v.verse ? `-${v.endVerse}` : ''}`;
 
   // Timer projection controls
   const isTimerLive = Boolean(state.activeVerse?.isTimer && state.isOnAir);
@@ -132,7 +155,6 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
       translation: 'LIVE',
       text: 'SERVICE STARTS IN',
       isTimer: true,
-      timerTitle: mode === 'full' ? 'SERVICE STARTS IN' : 'SERVICE COUNTDOWN',
     };
     updateState({
       activeVerse: timerVerse,
@@ -158,7 +180,7 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
   return (
     <div
       className={`bg-slate-100 dark:bg-[#0a0c10] border-t border-slate-300 dark:border-slate-800/80 flex flex-col select-none transition-all duration-300 shrink-0 ${
-        isCollapsed ? 'h-9' : 'h-48'
+        isCollapsed ? 'h-9' : 'h-44'
       }`}
     >
       {/* Shelf Tab Bar */}
@@ -169,28 +191,28 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
             return (
               <button
                 key={tab}
-                onClick={() => {
-                  setActiveTab(tab);
-                  if (isCollapsed) setIsCollapsed(false);
-                }}
-                className={`px-3 py-1.5 text-xs whitespace-nowrap transition border-b-2 font-bold flex items-center gap-1.5 ${
-                  isActive
-                    ? 'border-amber-500 text-amber-600 dark:text-amber-400'
+                onClick={() => showTab(isActive && !isCollapsed ? null : tab)}
+                className={`px-3 py-1.5 text-xs whitespace-nowrap transition border-b-2 font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  isActive && !isCollapsed
+                    ? 'border-slate-700 dark:border-slate-300 text-slate-900 dark:text-slate-100'
                     : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                {tab === 'Templates' && <Sparkles className="w-3.5 h-3.5" />}
                 {tab === 'Target Giving' && <Target className="w-3.5 h-3.5" />}
                 {tab === 'Timer' && <Clock className="w-3.5 h-3.5" />}
                 {tab === 'Stage Messages' && <AlertTriangle className="w-3.5 h-3.5" />}
                 {tab === 'Quick Recall' && <History className="w-3.5 h-3.5" />}
+                {tab === 'Audio' && <SlidersVertical className="w-3.5 h-3.5" />}
                 <span>{tab}</span>
+                {tab === 'Timer' && state.timerRunning && (
+                  <span className="font-mono text-[11px] text-rose-500">{timeFormatted}</span>
+                )}
                 {tab === 'Target Giving' && state.activeVerse?.isPledgeTracker && state.isOnAir && (
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
                 )}
-                {tab === 'Quick Recall' && state.quickRecallList?.length > 0 && (
+                {tab === 'Quick Recall' && recallList.length > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-mono">
-                    {state.quickRecallList.length}
+                    {recallList.length}
                   </span>
                 )}
                 {tab === 'Stage Messages' && state.stageMessage && (
@@ -201,120 +223,21 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
           })}
         </div>
 
-        <div className="flex items-center gap-3">
-          {activeTab === 'Templates' && (
-            <div className="relative hidden md:block">
-              <Search className="w-3 h-3 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search templates (e.g. gold, royal, dark)..."
-                className="w-56 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-md pl-7 pr-2 py-0.5 text-[11px] text-slate-800 dark:text-slate-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-          )}
-
-          {/* Keyboard Hotkeys Reference Button */}
-          {onOpenHotkeys && (
-            <button
-              onClick={onOpenHotkeys}
-              className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 px-2 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition shadow-sm"
-              title="Show Studio Keyboard Hotkeys (Space, Esc, C, 1-6)"
-            >
-              <Keyboard className="w-3.5 h-3.5 text-amber-500" />
-              <span className="hidden md:inline">Hotkeys [Space, Esc, C, 1-6]</span>
-              <span className="md:hidden">Hotkeys</span>
-            </button>
-          )}
-
-          {/* 1-Click Collapse / Expand Toggle */}
-          <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 px-2 py-1 rounded bg-slate-200 dark:bg-slate-800/80 hover:bg-slate-300 dark:hover:bg-slate-700 transition"
-            title={isCollapsed ? 'Expand Template Shelf' : 'Collapse Shelf'}
-          >
-            {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isCollapsed ? 'Expand Drawer' : 'Collapse'}</span>
-          </button>
-        </div>
+        <button
+          onClick={() => showTab(isCollapsed ? activeTab : null)}
+          className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 px-2 py-1 rounded transition cursor-pointer"
+          title={isCollapsed ? 'Open the service tools' : 'Close the service tools'}
+        >
+          {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <span>{isCollapsed ? 'Open' : 'Close'}</span>
+        </button>
       </div>
 
       {/* Expanded Drawer Content */}
       {!isCollapsed && (
         <div className="flex-1 overflow-hidden p-3 flex flex-col justify-center">
-          {/* TAB 1: TEMPLATES */}
-          {activeTab === 'Templates' && (
-            <div className="flex-1 flex items-center gap-3.5 overflow-x-auto scrollbar-none py-1">
-              {filteredTemplates.map((tmpl) => {
-                const isSelected = state.activeTemplate.id === tmpl.id;
-                return (
-                  <div
-                    key={tmpl.id}
-                    onClick={() => selectTemplate(tmpl)}
-                    className={`w-40 h-28 rounded-xl border cursor-pointer relative overflow-hidden flex flex-col justify-between p-2.5 transition-all duration-200 shrink-0 group ${
-                      isSelected
-                        ? 'border-amber-400 ring-2 ring-amber-400/50 shadow-xl shadow-amber-500/25 scale-[1.02]'
-                        : 'border-slate-300 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 hover:scale-[1.01]'
-                    }`}
-                  >
-                    {/* Backdrop Layer */}
-                    {tmpl.backgroundImage ? (
-                      <img
-                        src={tmpl.backgroundImage}
-                        alt={tmpl.name}
-                        className="absolute inset-0 w-full h-full object-cover pointer-events-none group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div
-                        className="absolute inset-0 pointer-events-none"
-                        style={{ background: tmpl.backgroundStyle }}
-                      />
-                    )}
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/30 pointer-events-none" />
-
-                    {/* Top Bar on Card */}
-                    <div className="relative z-10 flex items-center justify-between">
-                      {tmpl.badge && (
-                        <span className="text-[8px] font-mono font-bold tracking-widest uppercase px-1.5 py-0.5 rounded bg-black/70 text-amber-300 border border-amber-400/40 backdrop-blur-sm">
-                          {tmpl.badge}
-                        </span>
-                      )}
-
-                      {isSelected && (
-                        <div className="w-4 h-4 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg font-black ml-auto">
-                          <Check className="w-2.5 h-2.5 stroke-[3.5]" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Sample text preview */}
-                    <div className="relative z-10 space-y-0.5 pointer-events-none my-auto">
-                      <span className="text-[9px] font-black block tracking-wide drop-shadow" style={{ color: tmpl.accentColor }}>
-                        John 3:16 — KJV
-                      </span>
-                      <p className="text-[8px] text-white/95 line-clamp-2 leading-tight font-medium">
-                        For God so loved the world, that he gave his only begotten Son...
-                      </p>
-                    </div>
-
-                    {/* Card Label */}
-                    <div className="relative z-10 flex items-center justify-between pt-1">
-                      <span className="text-[9px] font-bold text-slate-100 bg-slate-950/80 px-2 py-0.5 rounded-md backdrop-blur-md border border-white/10 shadow-sm truncate max-w-[120px]">
-                        {tmpl.name}
-                      </span>
-                      {tmpl.isLowerThird && (
-                        <span className="text-[7px] text-sky-300 bg-sky-950/80 px-1 py-0.5 rounded font-mono border border-sky-500/30">
-                          L3
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {/* TAB: AUDIO MIXER (what this computer sends to the sound desk) */}
+          {activeTab === 'Audio' && <AudioMixerPanel state={state} updateState={updateState} />}
 
           {/* TAB: LIVE TARGET GIVING & PLEDGE TRACKER */}
           {activeTab === 'Target Giving' && (
@@ -427,7 +350,63 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
                 </div>
               </div>
 
-              {/* 3. Right: Quick Timer Presets & Custom Countdown */}
+              {/* 3. Screen heading above the countdown (typed freely + the operator's saved quick-picks) */}
+              <div className="flex flex-col gap-1 shrink-0 w-64 border-r border-slate-300 dark:border-slate-800/80 pr-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Screen Heading:
+                </span>
+                <form onSubmit={handleSaveTitlePreset} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={currentTitle}
+                    onChange={(e) => updateState({ timerTitle: e.target.value })}
+                    placeholder="No heading"
+                    maxLength={40}
+                    className="flex-1 min-w-0 bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold uppercase text-slate-900 dark:text-slate-100 outline-none focus:border-red-500"
+                    title="Shown above the countdown on every screen. Leave empty for no heading."
+                    aria-label="Screen heading"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!currentTitle.trim() || titlePresets.includes(currentTitle.trim().toUpperCase())}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    title="Save this heading as a quick-pick"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Save</span>
+                  </button>
+                </form>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {titlePresets.map((preset) => (
+                    <span
+                      key={preset}
+                      className={`flex items-center rounded-lg text-[10px] font-semibold overflow-hidden ${
+                        currentTitle.trim().toUpperCase() === preset
+                          ? 'bg-red-600 text-white ring-1 ring-red-400'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      <button
+                        onClick={() => updateState({ timerTitle: preset })}
+                        className="pl-2 pr-1 py-0.5 hover:underline cursor-pointer"
+                        title={`Show "${preset}" above the countdown`}
+                      >
+                        {preset}
+                      </button>
+                      <button
+                        onClick={() => updateTitlePresets(titlePresets.filter((p) => p !== preset))}
+                        className="pr-1.5 pl-0.5 py-0.5 opacity-60 hover:opacity-100 cursor-pointer"
+                        title={`Remove "${preset}" from quick-picks`}
+                        aria-label={`Remove ${preset}`}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Right: Quick Timer Presets & Custom Countdown */}
               <div className="flex flex-col gap-1 shrink-0">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Instant Presets:
@@ -538,34 +517,73 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
           {/* TAB 4: QUICK RECALL HISTORY */}
           {activeTab === 'Quick Recall' && (
             <div className="flex-1 flex flex-col justify-center px-4 overflow-hidden">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
-                <span>Recent Scriptures & Slides Broadcasted Today</span>
-                <span>Click any item to Push Back Live</span>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between gap-3">
+                <span>Scriptures shown this service · newest first</span>
+                <span className="flex items-center gap-3">
+                  <span className="normal-case tracking-normal font-semibold">Click to put in Preview · Live to show at once</span>
+                  {recallList.length > 0 && (
+                    <button
+                      onClick={() => updateState({ quickRecallList: [] })}
+                      className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 normal-case tracking-normal cursor-pointer"
+                      title="Start an empty list (e.g. before the next service)"
+                    >
+                      Clear list
+                    </button>
+                  )}
+                </span>
               </div>
 
-              <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {state.quickRecallList?.length > 0 ? (
-                  state.quickRecallList.map((verse, idx) => (
-                    <div
-                      key={`${verse.id}-${idx}`}
-                      onClick={() => handlePushRecallVerse(verse)}
-                      className="w-64 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-amber-500/60 cursor-pointer transition shrink-0 group shadow-sm hover:shadow-md"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-amber-500 transition">
-                          {verse.book} {verse.chapter}:{verse.verse}
-                        </span>
-                        <span className="text-[9px] font-mono px-1 rounded bg-amber-500/20 text-amber-400">
-                          {verse.translation}
-                        </span>
+              <div className="flex items-center gap-3 overflow-x-auto pb-1 scrollbar-none">
+                {recallList.length > 0 ? (
+                  recallList.map((verse) => {
+                    const inPreview = state.stagedVerse?.id === verse.id;
+                    const onScreen = state.activeVerse?.id === verse.id && state.isOnAir;
+                    return (
+                      <div
+                        key={verse.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handlePreviewRecallVerse(verse)}
+                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), handlePreviewRecallVerse(verse))}
+                        className={`w-64 px-3 py-2 rounded-xl border cursor-pointer transition shrink-0 group shadow-sm hover:shadow-md ${
+                          inPreview ? 'border-amber-500 bg-amber-500/10' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-amber-500/60'
+                        }`}
+                        title="Put in Preview"
+                        aria-label={`Put ${recallRef(verse)} in Preview`}
+                        data-recall-card
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-amber-500 transition truncate">
+                            {recallRef(verse)}
+                          </span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[9px] font-mono px-1 rounded bg-amber-500/20 text-amber-400">{verse.translation}</span>
+                            <span className="text-[9px] text-slate-500 tabular-nums">{recallTime(verse)}</span>
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 truncate leading-relaxed" title={verse.text}>"{verse.text}"</p>
+                        <div className="mt-1 flex items-center justify-between">
+                          <span className="text-[9px] font-bold uppercase tracking-wider">
+                            {onScreen ? <span className="text-rose-500">● On screen</span> : inPreview ? <span className="text-amber-500">In Preview</span> : null}
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePushRecallVerse(verse);
+                            }}
+                            className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer"
+                            title="Show on the screens now"
+                            aria-label={`Show ${recallRef(verse)} live`}
+                          >
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            Live
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-[10px] text-slate-500 line-clamp-2 leading-relaxed">
-                        "{verse.text}"
-                      </p>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
-                  <div className="text-slate-500 text-xs py-4">No recent scriptures yet in this session.</div>
+                  <div className="text-slate-500 text-xs py-4">No scriptures yet this service. Every verse shown on the screens appears here.</div>
                 )}
               </div>
             </div>

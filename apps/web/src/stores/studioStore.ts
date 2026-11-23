@@ -1,9 +1,18 @@
 
+import type { ActiveAudioState, MediaItem, MediaItemSettings, PlaylistState } from '../data/media';
+import { publishState, subscribeState } from '../services/networkSync';
+import { DEFAULT_TRANSITION, TransitionSettings, sanitizeTransition } from '../data/transitions';
 import { useState, useEffect } from 'react';
 import { SAMPLE_VERSES, SAMPLE_TEMPLATES, VerseItem, SlideTemplate, GivingAccount, PledgeCampaign, DEFAULT_PLEDGE_CAMPAIGN } from '../data/sampleData';
 import { CanonicalBibleBook, isCanonicalBibleBook, normalizeBibleBook } from '../data/bibleMetadata';
+import { LivePlaybackState, DEFAULT_PLAYBACK_STATE } from '../data/sampleVideos';
+import { ActiveCoverState, DEFAULT_ACTIVE_COVER } from '../data/sampleCovers';
+import { isPlausibleVerse } from '../utils/scriptureValidation';
+import { supportedTranslationOr } from '../data/translations';
+import { addToRecall, freshRecall, isRecallable } from '../utils/quickRecall';
 
 const SYNC_CHANNEL = 'rhemaverse_sync';
+const LOOKS_V2_FLAG = 'rhemaverse_looks_v2';
 
 export type RibbonHeightMode = '30%' | '35%' | 'auto';
 
@@ -51,11 +60,30 @@ export interface StudioState {
   timerSeconds: number;
   timerRunning: boolean;
   timerTargetTimestamp?: number | null;
+  /** Heading shown above the countdown on every screen; undefined = "SERVICE TIME", '' = no heading */
+  timerTitle?: string;
   fontScale: number;
   serviceName: string;
   quickRecallList: VerseItem[];
   cameraEnabled: boolean;
   selectedCameraId: string;
+  activeVideo: LivePlaybackState;
+  /** Play on-air video sound through the operator console (each projector screen has its own switch) */
+  consoleVideoSound?: boolean;
+  activeCover?: ActiveCoverState;
+  /** How every output changes between items (cut / fade / merge / wipe / stinger) */
+  transition?: TransitionSettings;
+  /** The zonal broadcast captured on the console; capturedAt changes on every new capture (null = none) */
+  liveFeed?: { isOnAir: boolean; capturedAt: number | null; label: string };
+  /** Media board: the item waiting in Preview (videos in it are pre-loaded on every screen) */
+  mediaPreview?: MediaItem | null;
+  /** Media board: per-item volume / loop / "when it ends" / flier fit */
+  mediaSettings?: Record<string, MediaItemSettings>;
+  /** An audio clip playing through the console (the screens don't change) */
+  activeAudio?: ActiveAudioState | null;
+  /** Fade to black (FTB): every screen fades to black with the transition's duration */
+  ftb?: boolean;
+  playlist?: PlaylistState;
   detectedTopic?: {
     topic: string;
     category?: string;
@@ -68,14 +96,12 @@ export interface StudioState {
 export const DEFAULT_GIVING_ACCOUNTS: GivingAccount[] = [
   {
     id: 'give-1',
-    purpose: 'TITHES, OFFERINGS, SPECIAL SEEDS, THANKSGIVING',
     bankName: 'PARALLEX BANK',
     accountNumber: '2030081814',
-    accountName: 'RHEMA CHAPEL'
+    accountName: 'TITHES, OFFERINGS, SPECIAL SEEDS, THANKSGIVING'
   },
   {
     id: 'give-2',
-    purpose: 'Tithes & General Offerings (Dual Account)',
     bankName: 'Zenith Bank',
     accountNumber: '1012345678',
     accountName: 'Rhema Global Church',
@@ -85,24 +111,30 @@ export const DEFAULT_GIVING_ACCOUNTS: GivingAccount[] = [
   },
   {
     id: 'give-3',
-    purpose: 'Partnership & Missions Seed',
     bankName: 'Access Bank',
     accountNumber: '0098765432',
     accountName: 'Rhema Missions Worldwide'
   },
   {
     id: 'give-4',
-    purpose: 'Church Building Project',
     bankName: 'First Bank',
     accountNumber: '2034567890',
     accountName: 'Rhema Sanctuary Building Fund'
+  },
+  // Placeholder until the church's real Espees code is entered (Offering Accounts → Edit)
+  {
+    id: 'give-espees',
+    kind: 'espees',
+    bankName: 'ESPEES APP',
+    accountNumber: 'CEXXXX',
+    accountName: 'CHRIST EMBASSY CENTRAL CHURCH 1'
   }
 ];
 
 const defaultState: StudioState = {
   activeVerse: SAMPLE_VERSES[0],
   stagedVerse: null,
-  activeTemplate: SAMPLE_TEMPLATES[0], // Starry Night Sky
+  activeTemplate: SAMPLE_TEMPLATES[0], // Church defaults
   isOnAir: true,
   isTextCleared: false,
   isBlackout: false,
@@ -130,10 +162,28 @@ const defaultState: StudioState = {
   timerTargetTimestamp: null,
   fontScale: 100,
   serviceName: 'Sunday Morning Service',
-  quickRecallList: [SAMPLE_VERSES[0], SAMPLE_VERSES[1]],
+  quickRecallList: [],
   cameraEnabled: false,
-  selectedCameraId: ''
+  selectedCameraId: '',
+  activeVideo: DEFAULT_PLAYBACK_STATE,
+  activeCover: DEFAULT_ACTIVE_COVER,
+  transition: DEFAULT_TRANSITION
 };
+
+// Only scripture slides carry a real Bible book. Timer, giving, pledge, Rhapsody, song and announcement
+// slides reuse book/text for their own content and must not be "repaired" into a Bible verse on load —
+// that used to turn a timer into John 3:16 on any projector opened or reloaded mid-countdown.
+function isScriptureSlide(verse: VerseItem): boolean {
+  return !(
+    verse.isAnnouncement ||
+    verse.isSong ||
+    verse.isTimer ||
+    verse.isGiving ||
+    verse.givingAccount ||
+    verse.isPledgeTracker ||
+    verse.isRhapsody
+  );
+}
 
 export function useStudioState() {
   const [state, setState] = useState<StudioState>(() => {
@@ -143,9 +193,10 @@ export function useStudioState() {
         const parsed = JSON.parse(saved);
         // Ensure template has latest properties
         let activeVerse = parsed.activeVerse || defaultState.activeVerse;
-        if (activeVerse && activeVerse.text && !activeVerse.isAnnouncement && !activeVerse.isSong) {
-          // If activeVerse claims to be a Bible verse, verify its book is a valid canonical Bible book!
-          if (!isCanonicalBibleBook(activeVerse.book)) {
+        if (activeVerse && activeVerse.text && isScriptureSlide(activeVerse)) {
+          // If activeVerse claims to be a Bible verse, verify its book is a valid canonical Bible book —
+          // and that its text really is scripture (a saved NIV verse may hold the publisher-dispute notice)
+          if (!isCanonicalBibleBook(activeVerse.book) || !isPlausibleVerse(activeVerse.text)) {
             activeVerse = defaultState.activeVerse;
           } else {
             activeVerse = {
@@ -181,24 +232,49 @@ export function useStudioState() {
             book: fallbackBook,
             chapter: (activeVerse && !activeVerse.isSong && activeVerse.chapter) || 1,
             verse: (activeVerse && !activeVerse.isSong && activeVerse.verse) || 1,
-            translation: parsed.selectedTranslation || 'KJV'
+            translation: supportedTranslationOr(parsed.selectedTranslation)
           };
         } else {
           bibleNavigation = {
             ...bibleNavigation,
-            book: normalizeBibleBook(bibleNavigation.book) || 'Genesis'
+            book: normalizeBibleBook(bibleNavigation.book) || 'Genesis',
+            translation: supportedTranslationOr(bibleNavigation.translation)
           };
         }
 
-        const matchedTemplate = SAMPLE_TEMPLATES.find((t) => t.id === parsed.activeTemplate?.id) || SAMPLE_TEMPLATES[0];
+        // Saved slides from before the scripture check: drop any that aren't real scripture
+        const keepIfReal = (v: VerseItem | null | undefined) =>
+          v && isScriptureSlide(v) && v.text && !isPlausibleVerse(v.text) ? null : v ?? null;
+        const stagedVerse = keepIfReal(parsed.stagedVerse);
+        // Only this service's scriptures (older ones, and anything that isn't scripture, drop off)
+        const quickRecallList = Array.isArray(parsed.quickRecallList)
+          ? freshRecall((parsed.quickRecallList as VerseItem[]).filter((v) => keepIfReal(v) !== null))
+          : defaultState.quickRecallList;
+
+        // A removed look falls back to the first one (Church defaults). Night Sky was the old default, so it
+        // moves to Church defaults once, when the per-kind strips arrived; picking it again later is kept.
+        let savedLookId: string | undefined = parsed.activeTemplate?.id;
+        // (the flag is set after start-up, below, as this may run twice)
+        try {
+          if (savedLookId === 'starry-night-sky' && localStorage.getItem(LOOKS_V2_FLAG) !== '1') savedLookId = undefined;
+        } catch {
+          // storage unavailable: nothing to migrate
+        }
+        const matchedTemplate = SAMPLE_TEMPLATES.find((t) => t.id === savedLookId) || SAMPLE_TEMPLATES[0];
 
         return {
           ...defaultState,
           ...parsed,
           pledgeCampaign: parsed.pledgeCampaign || defaultState.pledgeCampaign,
+          activeVideo: parsed.activeVideo || defaultState.activeVideo,
           activeVerse,
+          stagedVerse,
+          quickRecallList,
+          // A retired translation (the NIV) saved as the default becomes KJV
+          selectedTranslation: supportedTranslationOr(parsed.selectedTranslation),
           activeTemplate: matchedTemplate,
           bibleNavigation,
+          transition: sanitizeTransition(parsed.transition),
           detectedAlert: null,
           hearingText: ''
         };
@@ -208,6 +284,15 @@ export function useStudioState() {
       return defaultState;
     }
   });
+
+  // The one-time move from Night Sky to Church defaults (above) has happened
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOOKS_V2_FLAG, '1');
+    } catch {
+      // storage unavailable
+    }
+  }, []);
 
   // Keep <html> element class synchronized with current theme
   useEffect(() => {
@@ -221,9 +306,8 @@ export function useStudioState() {
     }
   }, [state.theme]);
 
-  // Dual-Channel Sync: Local BroadcastChannel (Same Device 0ms) + Network WebSockets (Cross Device)
+  // Updates from other windows on this computer and from other computers (services/networkSync.ts)
   useEffect(() => {
-    const channel = new BroadcastChannel(SYNC_CHANNEL);
     const applyRemoteUpdate = (payload: Partial<StudioState>) => {
       setState((prev) => {
         const matched = payload.activeTemplate?.id
@@ -236,37 +320,7 @@ export function useStudioState() {
         };
       });
     };
-
-    channel.onmessage = (event) => {
-      if (event.data?.type === 'UPDATE_STATE') {
-        applyRemoteUpdate(event.data.payload);
-      }
-    };
-
-    // Connect to WebSocket server for cross-device Wi-Fi/LAN syncing (quietly ignore if server not started)
-    let ws: WebSocket | null = null;
-    try {
-      const wsHost = window.location.hostname || 'localhost';
-      ws = new WebSocket(`ws://${wsHost}:8080`);
-      ws.onerror = () => {
-        // Silently swallow error when server is not running
-      };
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'UPDATE_STATE') {
-            applyRemoteUpdate(data.payload);
-          }
-        } catch {}
-      };
-    } catch {}
-
-    return () => {
-      channel.close();
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.close();
-      }
-    };
+    return subscribeState((payload) => applyRemoteUpdate(payload as Partial<StudioState>));
   }, []);
 
   // Background ticker for live countdown timers (Anchored to wall-clock Date.now() to prevent double-stepping)
@@ -320,24 +374,17 @@ export function useStudioState() {
         next.timerTargetTimestamp = null;
       }
 
-      // Auto-append activeVerse to quick recall history
-      if (next.activeVerse && next.activeVerse.id !== prev.activeVerse?.id) {
-        const existing = prev.quickRecallList || [];
-        const filtered = existing.filter((v) => v.id !== next.activeVerse.id);
-        next = {
-          ...next,
-          quickRecallList: [next.activeVerse, ...filtered].slice(0, 15)
-        };
+      // Quick Recall: every scripture that goes on the screens, one card per passage, newest first
+      if (isRecallable(next.activeVerse) && next.activeVerse.id !== prev.activeVerse?.id) {
+        next = { ...next, quickRecallList: addToRecall(freshRecall(prev.quickRecallList), next.activeVerse) };
       }
 
       try {
         const { detectedAlert: _ignoredAlert, hearingText: _ignoredHearing, ...persisted } = next;
         localStorage.setItem('rhemaverse_state', JSON.stringify({ ...persisted, detectedAlert: null, hearingText: '' }));
 
-        // 1. Same-device instant 0ms broadcast via BroadcastChannel
-        const channel = new BroadcastChannel(SYNC_CHANNEL);
-        channel.postMessage({ type: 'UPDATE_STATE', payload: next });
-        channel.close();
+        // Every other window here (instant) and every screen on the church network
+        publishState(next as unknown as Record<string, unknown>);
       } catch (err) {
         console.error('Sync error:', err);
       }

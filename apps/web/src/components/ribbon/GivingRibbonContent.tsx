@@ -1,5 +1,7 @@
 import React from 'react';
 import { GivingAccount } from '../../data/sampleData';
+import { FitArea, BROADCAST_SHADOW } from './FitArea';
+import { givingLines, sharedGivingName } from '../../utils/givingText';
 
 interface GivingRibbonContentProps {
   giving: GivingAccount;
@@ -7,150 +9,41 @@ interface GivingRibbonContentProps {
   is35?: boolean;
 }
 
-export const GivingRibbonContent: React.FC<GivingRibbonContentProps> = ({
-  giving,
-  isCompact = false,
-  is35 = false
-}) => {
-  const isDual = Boolean(giving.bankName2 && giving.accountNumber2);
+/**
+ * An offering account on the strip, like the church's own: the account name in heavy white capitals,
+ * the account number huge and yellow, the bank underneath. Everything is as large as the strip allows
+ * at 30% or 35%, the number is never broken across lines, and the console's small monitors fit the
+ * same way, so they show exactly what the screens show.
+ */
+export const GivingRibbonContent: React.FC<GivingRibbonContentProps> = ({ giving, isCompact = false }) => {
+  const lines = givingLines(giving);
+  const isDual = lines.length > 1;
+  const shared = sharedGivingName(lines);
+  const fitKey = lines.flatMap((l) => [l.name, l.number, l.bank]).join('|');
 
   return (
-    <div
-      className={`w-full h-full flex flex-col justify-center text-center overflow-hidden transition-all duration-300 ${
-        isCompact
-          ? is35
-            ? 'space-y-0.5 py-0.5'
-            : 'space-y-0 py-0'
-          : is35
-          ? 'space-y-1 md:space-y-2 py-1'
-          : 'space-y-0.5 md:space-y-1 py-0.5'
-      }`}
-    >
-      {/* LINE 1: Purpose (All Caps, Bold White Header) */}
-      {giving.purpose && (
-        <p
-          className={`font-black uppercase tracking-wider md:tracking-widest text-white truncate ${
-            isCompact
-              ? is35
-                ? 'text-[10px] leading-tight'
-                : 'text-[9px] leading-none'
-              : is35
-              ? 'text-sm md:text-lg lg:text-xl'
-              : 'text-xs md:text-sm lg:text-base'
-          }`}
-        >
-          {giving.purpose}
-        </p>
-      )}
-
-      {isDual ? (
-        /* DUAL ACCOUNT SETUP: 2-Column Side-by-Side */
-        <div className="grid grid-cols-2 gap-3 md:gap-8 text-center items-center">
-          {/* Account 1 */}
-          <div className="flex flex-col items-center justify-center space-y-0.5 min-w-0">
-            <p
-              className={`font-mono font-black text-amber-300 tracking-[0.18em] md:tracking-[0.25em] leading-tight select-all truncate w-full ${
-                isCompact
-                  ? is35
-                    ? 'text-xs md:text-sm'
-                    : 'text-[11px]'
-                  : is35
-                  ? 'text-xl md:text-3xl lg:text-4xl'
-                  : 'text-lg md:text-2xl lg:text-3xl'
-              }`}
-            >
-              {giving.accountNumber}
-            </p>
-            <p
-              className={`font-black uppercase tracking-wider text-slate-100 truncate w-full ${
-                isCompact
-                  ? 'text-[8.5px]'
-                  : is35
-                  ? 'text-xs md:text-sm'
-                  : 'text-[11px] md:text-xs'
-              }`}
-            >
-              {giving.bankName}
-              {giving.accountName && (
-                <span className="opacity-75 font-semibold text-slate-300 ml-1.5 hidden md:inline">
-                  • {giving.accountName}
-                </span>
-              )}
-            </p>
-          </div>
-
-          {/* Account 2 */}
-          <div className="flex flex-col items-center justify-center space-y-0.5 min-w-0">
-            <p
-              className={`font-mono font-black text-amber-300 tracking-[0.18em] md:tracking-[0.25em] leading-tight select-all truncate w-full ${
-                isCompact
-                  ? is35
-                    ? 'text-xs md:text-sm'
-                    : 'text-[11px]'
-                  : is35
-                  ? 'text-xl md:text-3xl lg:text-4xl'
-                  : 'text-lg md:text-2xl lg:text-3xl'
-              }`}
-            >
-              {giving.accountNumber2}
-            </p>
-            <p
-              className={`font-black uppercase tracking-wider text-slate-100 truncate w-full ${
-                isCompact
-                  ? 'text-[8.5px]'
-                  : is35
-                  ? 'text-xs md:text-sm'
-                  : 'text-[11px] md:text-xs'
-              }`}
-            >
-              {giving.bankName2}
-              {giving.accountName2 && (
-                <span className="opacity-75 font-semibold text-slate-300 ml-1.5 hidden md:inline">
-                  • {giving.accountName2}
-                </span>
-              )}
-            </p>
+    <div className="w-full h-full px-[2.5%] py-[1%]">
+      {/* No low size cap: the strip's height (or width, for long names) is the limit, so it fills the strip */}
+      <FitArea fitKey={fitKey} maxRatio={isDual ? 0.42 : 0.5} minPx={isCompact ? 5 : 12} className="leading-[1.08]">
+        <div style={{ textShadow: BROADCAST_SHADOW }}>
+          {shared && <p className="text-[0.55em] font-black uppercase tracking-wide text-white text-balance">{shared}</p>}
+          <div className={isDual ? 'grid grid-cols-2 gap-x-[0.8em]' : ''}>
+            {lines.map((l, i) => (
+              <div key={i} className="min-w-0">
+                {!shared && l.name && (
+                  <p className="text-[0.45em] font-black uppercase tracking-wide text-white text-balance">{l.name}</p>
+                )}
+                <p className="font-sans font-black tabular-nums text-yellow-300 tracking-[0.14em] whitespace-nowrap leading-none py-[0.04em] pl-[0.14em]">
+                  {l.number}
+                </p>
+                {l.bank && (
+                  <p className={`${isDual ? 'text-[0.45em]' : 'text-[0.55em]'} font-black uppercase tracking-wider text-white`}>{l.bank}</p>
+                )}
+              </div>
+            ))}
           </div>
         </div>
-      ) : (
-        /* SINGLE ACCOUNT SETUP: Matching Exact Feelworld L4 Church Broadcast Display */
-        <div className="flex flex-col items-center justify-center space-y-0.5">
-          {/* LINE 2 (HERO): Vibrant Gold Account Number with Wide Broadcast Kerning */}
-          <p
-            className={`font-mono font-black text-amber-300 tracking-[0.22em] md:tracking-[0.3em] leading-none select-all ${
-              isCompact
-                ? is35
-                  ? 'text-sm md:text-base'
-                  : 'text-xs md:text-sm'
-                : is35
-                ? 'text-3xl md:text-5xl lg:text-6xl xl:text-7xl py-1'
-                : 'text-2xl md:text-4xl lg:text-5xl py-0.5'
-            }`}
-          >
-            {giving.accountNumber}
-          </p>
-
-          {/* LINE 3: Bank Name & Optional Account Name (Crisp Bold White) */}
-          <p
-            className={`font-black uppercase tracking-[0.15em] text-slate-100 ${
-              isCompact
-                ? is35
-                  ? 'text-[9.5px]'
-                  : 'text-[8.5px]'
-                : is35
-                ? 'text-xs md:text-base lg:text-lg'
-                : 'text-[11px] md:text-sm lg:text-base'
-            }`}
-          >
-            {giving.bankName}
-            {giving.accountName && (
-              <span className="opacity-80 font-bold text-slate-300 ml-2">
-                • {giving.accountName}
-              </span>
-            )}
-          </p>
-        </div>
-      )}
+      </FitArea>
     </div>
   );
 };
