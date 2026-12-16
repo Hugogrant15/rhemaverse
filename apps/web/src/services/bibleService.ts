@@ -1,6 +1,14 @@
 import { normalizeBibleBook, getBookNumber, getBookChaptersCount } from '../data/bibleMetadata';
 import { DEFAULT_TRANSLATION, RETIRED_TRANSLATIONS, TRANSLATIONS, TranslationInfo, getTranslation } from '../data/translations';
 import { isPlausibleChapter, isPlausibleVerse } from '../utils/scriptureValidation';
+import {
+  BibleSearchHit,
+  BibleSearchIndex,
+  SpokenQuoteMatch,
+  buildBibleSearchIndex,
+  matchSpokenQuote,
+  searchBibleIndex
+} from '../utils/bibleTextSearch';
 
 export interface VerseResult {
   book: string;
@@ -573,4 +581,63 @@ export async function fetchForLiveSwitch(book: string, chapter: number, verse: n
     return { ok: false, reason: `${info.code} has no ${canonicalBook} ${chapter}:${verse}` };
   }
   return { ok: true, result };
+}
+
+// ---------- offline full-text phrase search & spoken quote-by-memory matching ----------
+
+const searchIndexCache = new Map<string, BibleSearchIndex>();
+const searchIndexBuilds = new Map<string, Promise<BibleSearchIndex | null>>();
+
+function resolveSearchableBundledCode(requestedCode?: string): string {
+  const info = getTranslation(requestedCode);
+  return info && info.source === 'bundled' ? info.code : DEFAULT_TRANSLATION;
+}
+
+async function getOrBuildSearchIndex(requestedCode?: string): Promise<BibleSearchIndex | null> {
+  const code = resolveSearchableBundledCode(requestedCode);
+  const cached = searchIndexCache.get(code);
+  if (cached) return cached;
+
+  let pending = searchIndexBuilds.get(code);
+  if (!pending) {
+    pending = (async () => {
+      const bible = await loadBundledBible(code);
+      if (!bible) return null;
+      const idx = buildBibleSearchIndex(code, bible, code === DEFAULT_TRANSLATION ? cleanScriptureText : undefined);
+      searchIndexCache.set(code, idx);
+      return idx;
+    })().finally(() => searchIndexBuilds.delete(code));
+    searchIndexBuilds.set(code, pending);
+  }
+  return pending;
+}
+
+/** Pre-warms the offline KJV (or chosen bundled) search index in the background so lookups take < 3ms. */
+export function preloadBibleSearchIndex(code = DEFAULT_TRANSLATION): void {
+  void getOrBuildSearchIndex(code);
+}
+
+/** Searches all 31,102 verses offline by phrase or keywords (e.g. "spirit of fear", "by his stripes"). */
+export async function searchOfflineBible(
+  query: string,
+  preferredTranslation = DEFAULT_TRANSLATION,
+  limit = 30
+): Promise<{ hits: BibleSearchHit[]; searchedTranslation: string }> {
+  const code = resolveSearchableBundledCode(preferredTranslation);
+  const idx = await getOrBuildSearchIndex(code);
+  if (!idx) return { hits: [], searchedTranslation: code };
+  return { hits: searchBibleIndex(idx, query, limit), searchedTranslation: code };
+}
+
+/**
+ * Synchronous (< 2ms) quote-by-memory lookup for live speech transcripts against the preloaded KJV index.
+ * If the index hasn't finished warming yet, triggers a background warm-up and returns null.
+ */
+export function matchOfflineBibleQuote(transcript: string): SpokenQuoteMatch | null {
+  const idx = searchIndexCache.get(DEFAULT_TRANSLATION);
+  if (!idx) {
+    preloadBibleSearchIndex(DEFAULT_TRANSLATION);
+    return null;
+  }
+  return matchSpokenQuote(idx, transcript);
 }

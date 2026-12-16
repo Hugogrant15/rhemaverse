@@ -36,34 +36,40 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
   const timerStr = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-5xl bg-[#090b10] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
+    <div
+      className="fixed inset-0 z-50 bg-black/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-5xl bg-white dark:bg-[#090b10] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header Bar */}
-        <div className="h-14 px-6 border-b border-slate-800 flex items-center justify-between bg-[#0e111a] shrink-0">
+        <div className="h-14 px-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#0e111a] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/15 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Grid className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-100">Live Multi-View Output Matrix</h2>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Multi-View Output Matrix</h2>
                 <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-mono text-[9px] font-black uppercase tracking-wider animate-pulse">
                   ● PGM LIVE
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">Simultaneous real-time monitor for Projector, Stage & Broadcast</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Simultaneous real-time monitor for Projector, Stage & Broadcast</p>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded bg-slate-900 border border-slate-800 font-mono text-xs text-amber-400 font-bold">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs text-amber-600 dark:text-amber-400 font-bold">
+              <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>{timeStr}</span>
             </div>
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -133,7 +139,9 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
             <div className="aspect-video bg-black rounded-xl border border-slate-800 overflow-hidden relative flex flex-col justify-between p-3 text-amber-300 shadow-xl">
               <div className="flex items-center justify-between border-b border-amber-500/30 pb-1 text-[9px] font-bold">
                 <span className="text-white">STAGE PROMPTER</span>
-                <span className="font-mono text-red-500 font-bold">{timerStr} {timerRunning ? '▶' : '⏸'}</span>
+                {(timerRunning || Boolean(activeVerse?.isTimer)) && (
+                  <span className="font-mono text-red-500 font-bold">{timerStr} {timerRunning ? '▶' : '⏸'}</span>
+                )}
               </div>
 
               {stageMessage ? (
@@ -187,12 +195,12 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
         </div>
 
         {/* Quick Output Triggers Footer */}
-        <div className="h-14 px-6 border-t border-slate-800 flex items-center justify-between bg-[#0e111a] shrink-0">
+        <div className="h-14 px-6 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#0e111a] shrink-0">
           <div className="flex items-center gap-2">
             <button
               onClick={() => updateState({ isTextCleared: !isTextCleared })}
-              className={`px-3 py-1 rounded text-xs font-semibold transition ${
-                isTextCleared ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              className={`px-3 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                isTextCleared ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
             >
               Clear Text
@@ -200,8 +208,8 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
 
             <button
               onClick={() => updateState({ isBlackout: !isBlackout })}
-              className={`px-3 py-1 rounded text-xs font-semibold transition ${
-                isBlackout ? 'bg-rose-600 text-white font-bold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              className={`px-3 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                isBlackout ? 'bg-rose-600 text-white font-bold' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
             >
               Emergency Blackout
@@ -210,7 +218,7 @@ export const MultiViewMatrixModal: React.FC<MultiViewMatrixModalProps> = ({
 
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow"
+            className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow cursor-pointer"
           >
             Done
           </button>

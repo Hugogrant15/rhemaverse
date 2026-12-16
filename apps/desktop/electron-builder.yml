@@ -1,0 +1,33 @@
+appId: com.rhemaverse.desktop
+productName: RhemaVerse
+copyright: Copyright © 2026 RhemaVerse
+electronVersion: "35.7.5"
+asar: true
+directories:
+  output: release
+  buildResources: assets
+files:
+  - src/**/*
+  - package.json
+extraResources:
+  - from: ../web/dist
+    to: web-dist
+  - from: ../server/dist/server.cjs
+    to: server/server.cjs
+  - from: assets/icon.png
+    to: icon.png
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.ico
+  signExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: RhemaVerse
+  uninstallDisplayName: RhemaVerse

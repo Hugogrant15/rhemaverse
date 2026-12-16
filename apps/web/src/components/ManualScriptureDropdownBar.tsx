@@ -162,11 +162,11 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
 
   return (
     <div
-      className={`flex items-center gap-1.5 bg-[#090b11] border border-slate-800 rounded-lg p-1.5 shadow-md flex-wrap ${
+      className={`flex items-center gap-1.5 bg-slate-100 dark:bg-[#090b11] border border-slate-200 dark:border-slate-800 rounded-lg p-1.5 shadow-sm dark:shadow-md flex-wrap ${
         isCompact ? 'text-[11px]' : 'text-xs'
       }`}
     >
-      <div className="flex items-center gap-1 text-amber-400 font-bold px-1 shrink-0">
+      <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-bold px-1 shrink-0">
         <BookOpen className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">Manual:</span>
       </div>
@@ -175,18 +175,18 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
       <select
         value={selectedBook}
         onChange={(e) => handleBookChange(e.target.value)}
-        className="bg-slate-900 border border-slate-700/80 rounded px-2 py-1 text-slate-100 font-semibold focus:outline-none focus:border-amber-500 shrink-0 cursor-pointer"
+        className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded px-2 py-1 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:border-amber-500 shrink-0 cursor-pointer"
       >
-        <optgroup label="── Old Testament (39) ──" className="bg-slate-950 text-amber-300 font-bold">
+        <optgroup label="── Old Testament (39) ──" className="bg-slate-100 dark:bg-slate-950 text-amber-700 dark:text-amber-300 font-bold">
           {BIBLE_METADATA.filter(b => b.testament === 'OT').map(b => (
-            <option key={b.name} value={b.name} className="bg-slate-900 text-slate-100">
+            <option key={b.name} value={b.name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
               {b.name}
             </option>
           ))}
         </optgroup>
-        <optgroup label="── New Testament (27) ──" className="bg-slate-950 text-amber-300 font-bold">
+        <optgroup label="── New Testament (27) ──" className="bg-slate-100 dark:bg-slate-950 text-amber-700 dark:text-amber-300 font-bold">
           {BIBLE_METADATA.filter(b => b.testament === 'NT').map(b => (
-            <option key={b.name} value={b.name} className="bg-slate-900 text-slate-100">
+            <option key={b.name} value={b.name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
               {b.name}
             </option>
           ))}
@@ -195,11 +195,11 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
 
       {/* 2. Chapter Dropdown */}
       <div className="flex items-center gap-0.5 shrink-0">
-        <span className="text-[10px] text-slate-400 font-mono">Ch.</span>
+        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Ch.</span>
         <select
           value={selectedChapter}
           onChange={(e) => handleChapterChange(Number(e.target.value))}
-          className="bg-slate-900 border border-slate-700/80 rounded px-1.5 py-1 text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
+          className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded px-1.5 py-1 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
         >
           {chapterOptions.map(ch => (
             <option key={ch} value={ch}>
@@ -211,11 +211,11 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
 
       {/* 3. Verse Dropdown */}
       <div className="flex items-center gap-0.5 shrink-0">
-        <span className="text-[10px] text-slate-400 font-mono">V.</span>
+        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">V.</span>
         <select
           value={selectedVerse}
           onChange={(e) => handleVerseChange(Number(e.target.value))}
-          className="bg-slate-900 border border-slate-700/80 rounded px-1.5 py-1 text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
+          className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded px-1.5 py-1 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
         >
           {verseOptions.map(v => (
             <option key={v} value={v}>
@@ -229,7 +229,7 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
       <select
         value={selectedTranslation}
         onChange={(e) => handleTranslationChange(e.target.value)}
-        className="bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-amber-300 font-bold focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
+        className="bg-white dark:bg-slate-900 border border-amber-500/50 dark:border-amber-500/40 rounded px-2 py-1 text-amber-700 dark:text-amber-300 font-bold focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
       >
         {TRANSLATION_GROUPS.map((group) => (
           <optgroup key={group.language} label={group.language}>
@@ -247,10 +247,10 @@ export const ManualScriptureDropdownBar: React.FC<ManualScriptureDropdownBarProp
         <button
           onClick={() => executeSelection(false)}
           disabled={isLoading}
-          className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition"
+          className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium transition cursor-pointer"
           title="Preview this scripture without projecting"
         >
-          <Eye className="w-3 h-3 text-slate-400" />
+          <Eye className="w-3 h-3 text-slate-500 dark:text-slate-400" />
           <span className="hidden md:inline">Preview</span>
         </button>
 

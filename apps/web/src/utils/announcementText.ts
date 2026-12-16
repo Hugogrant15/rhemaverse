@@ -33,3 +33,29 @@ export function announcementLiveText(ann: AnnouncementItem): string {
 export function countExtras(ann: Pick<AnnouncementItem, 'dateTime' | 'venue' | 'details' | 'ctaOrContact'>): number {
   return [ann.dateTime, ann.venue, ann.details?.length ? 'x' : '', ann.ctaOrContact].filter(Boolean).length;
 }
+
+export interface ParsedBulkLine {
+  title?: string;
+  body: string;
+}
+
+/**
+ * Parses a pasted list of announcements or prayer points (e.g. from WhatsApp or a bulletin):
+ * one item per line, stripping leading numbering/bullets ("1.", "2)", "•", "-").
+ * If a line has "HEADLINE: details..." or "HEADLINE — details...", splits into title + body;
+ * otherwise keeps the full sentence as `body`.
+ */
+export function parseBulkLines(raw: string): ParsedBulkLine[] {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim().replace(/^(?:\d+[.)]\s*|[-•*–—]\s+)/, '').trim())
+    .filter(Boolean)
+    .map((line) => {
+      const split = line.match(/^([^:—–]{3,70}?)\s*(?::|—|–|\s-\s)\s+(.+)$/);
+      if (split) {
+        return { title: split[1].trim(), body: split[2].trim() };
+      }
+      return { body: line };
+    });
+}

@@ -1,4 +1,4 @@
-import { splitIntoReadings } from '../utils/rhapsodyImport';
+import { displayDateFor, splitIntoReadings } from '../utils/rhapsodyImport';
 
 export interface RhapsodyArticle {
   id: string;
@@ -23,6 +23,7 @@ export interface RhapsodyArticle {
 }
 
 export type RhapsodySlideType = 
+  | 'title'
   | 'anchor'
   | 'body'
   | 'confession'
@@ -45,7 +46,7 @@ export const SAMPLE_RHAPSODY_ARTICLES: RhapsodyArticle[] = [
   {
     id: 'ror-2026-10-11',
     date: '2026-10-11',
-    displayDate: 'SUNDAY 11TH OCTOBER 2026',
+    displayDate: 'OCTOBER 11TH 2026',
     topic: 'CHRIST IN YOU: THE HOPE OF GLORY',
     author: 'Pastor Chris Oyakhilome DSc. D.D.',
     themeVerse: {
@@ -80,7 +81,7 @@ export const SAMPLE_RHAPSODY_ARTICLES: RhapsodyArticle[] = [
   {
     id: 'ror-2026-10-12',
     date: '2026-10-12',
-    displayDate: 'MONDAY 12TH OCTOBER 2026',
+    displayDate: 'OCTOBER 12TH 2026',
     topic: 'THE INHERITANCE OF THE SAINTS IN LIGHT',
     author: 'Pastor Chris Oyakhilome DSc. D.D.',
     themeVerse: {
@@ -110,7 +111,7 @@ export const SAMPLE_RHAPSODY_ARTICLES: RhapsodyArticle[] = [
   {
     id: 'ror-2026-10-18',
     date: '2026-10-18',
-    displayDate: 'SUNDAY 18TH OCTOBER 2026',
+    displayDate: 'OCTOBER 18TH 2026',
     topic: 'FAITH PROCLAMATIONS OF DOMINION',
     author: 'Pastor Chris Oyakhilome DSc. D.D.',
     themeVerse: {
@@ -146,16 +147,30 @@ export const SAMPLE_RHAPSODY_ARTICLES: RhapsodyArticle[] = [
  */
 export function getRhapsodySlides(article: RhapsodyArticle): RhapsodySlideItem[] {
   const slides: RhapsodySlideItem[] = [];
+  const formattedDate = displayDateFor(article.date) || article.displayDate;
 
+  // Slide 1: Today's date + bold message topic for the day
   slides.push({
-    id: `${article.id}-anchor`,
+    id: `${article.id}-title`,
     articleId: article.id,
-    type: 'anchor',
+    type: 'title',
     title: article.topic,
-    subtitle: article.displayDate,
-    content: article.themeVerse.text,
-    reference: article.themeVerse.reference
+    subtitle: formattedDate,
+    content: article.topic
   });
+
+  // Slide 2: Opening scripture (bold reference + bold verse)
+  if (article.themeVerse.text || article.themeVerse.reference) {
+    slides.push({
+      id: `${article.id}-anchor`,
+      articleId: article.id,
+      type: 'anchor',
+      title: article.topic,
+      subtitle: formattedDate,
+      content: article.themeVerse.text,
+      reference: article.themeVerse.reference
+    });
+  }
 
   article.paragraphs.forEach((paragraph, p) => {
     const readings = splitIntoReadings(paragraph);

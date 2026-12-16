@@ -25,13 +25,19 @@ export const LowerThird: React.FC = () => {
 
   const show = !isBlackout && !isTextCleared && Boolean(activeVerse);
   const contentKey = show ? `${activeVerse.id}|${activeVerse.translation}` : 'none';
+  const isOverflowPlate = Boolean(
+    show &&
+      activeVerse &&
+      ((activeVerse.isGiving && activeVerse.givingAccount && activeVerse.givingAccount.style !== 'band') ||
+        (activeVerse.isChoirIntro && activeVerse.choirIntro))
+  );
 
   return (
     <div className="h-screen w-screen bg-transparent flex flex-col justify-end select-none">
       <ScreenTransition
         contentKey={contentKey}
         settings={state.transition ?? DEFAULT_TRANSITION}
-        className={`w-full shrink-0 overflow-hidden ${state.ribbonHeight === '35%' ? 'h-[35vh]' : 'h-[30vh]'}`}
+        className={`w-full shrink-0 ${isOverflowPlate ? 'overflow-visible' : 'overflow-hidden'} ${state.ribbonHeight === '35%' ? 'h-[35vh]' : 'h-[30vh]'}`}
         layerClassName="flex flex-col justify-end"
       >
         {show && <LoveWorldRibbon verse={activeVerse} template={state.activeTemplate} />}

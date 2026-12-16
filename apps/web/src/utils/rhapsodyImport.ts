@@ -116,7 +116,11 @@ export function findScriptureRefs(text: string): ScriptureRef[] {
   const refs: ScriptureRef[] = [];
   const pattern = /\b([123]\s?)?([A-Z][a-z]+(?:\s(?:of\s)?[A-Z][a-z]+)?)\s+(\d{1,3}):(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?/g;
   for (const m of text.matchAll(pattern)) {
-    const book = matchBook(`${m[1] ? m[1].trim() + ' ' : ''}${m[2]}`);
+    const rawName = `${m[1] ? m[1].trim() + ' ' : ''}${m[2]}`;
+    let book = matchBook(rawName);
+    if (!book && !m[1] && m[2].includes(' ')) {
+      book = matchBook(m[2].split(/\s+/).pop() ?? '');
+    }
     if (!book) continue;
     const chapter = Number(m[3]);
     const verse = Number(m[4]);
@@ -231,13 +235,12 @@ function resolveDate(match: RegExpMatchArray | null, today: Date): string {
   return iso(best ?? today);
 }
 
-/** "MONDAY 2ND NOVEMBER 2026" */
+/** "NOVEMBER 30TH 2026" */
 export function displayDateFor(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   if (!y || !m || !d) return '';
-  const date = new Date(y, m - 1, d);
   const suffix = d % 10 === 1 && d !== 11 ? 'ST' : d % 10 === 2 && d !== 12 ? 'ND' : d % 10 === 3 && d !== 13 ? 'RD' : 'TH';
-  return `${WEEKDAYS[date.getDay()]} ${d}${suffix} ${MONTHS[m - 1]} ${y}`;
+  return `${MONTHS[m - 1]} ${d}${suffix} ${y}`;
 }
 
 // ---------- one day's page ----------
@@ -326,7 +329,7 @@ function parseOne(lines: string[], today: Date): ImportedDevotional {
 
 /** One devotional per day found in the text (a single page gives one) */
 export function parseRhapsodyText(raw: string, today = new Date()): ImportedDevotional[] {
-  let text = raw.replace(/\r/g, '').replace(/[ \t]/g, ' ');
+  let text = raw.replace(/\r/g, '').replace(/[\u00A0\t]/g, ' ');
   for (const [pattern, fix] of WORD_FIXES) text = text.replace(pattern, fix);
   text = fixReferences(text);
   const lines = text

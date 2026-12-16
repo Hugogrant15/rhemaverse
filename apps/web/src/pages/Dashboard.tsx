@@ -9,8 +9,9 @@ import { ServiceOrderPane } from '../components/ServiceOrderPane';
 import { SettingsModal } from '../components/SettingsModal';
 import { NetworkCastModal } from '../components/NetworkCastModal';
 import { MultiViewMatrixModal } from '../components/MultiViewMatrixModal';
+import { WelcomeScreen, WELCOME_SEEN_KEY, WELCOME_SESSION_KEY, type WelcomeMode } from '../components/WelcomeScreen';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Header } from '../components/Header';
 import { LeftDock } from '../components/LeftDock';
 import { EnginePane, TranscriptSegment } from '../components/EnginePane';
@@ -48,6 +49,25 @@ export const Dashboard: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showNetworkCastModal, setShowNetworkCastModal] = useState(false);
   const [showMultiViewModal, setShowMultiViewModal] = useState(false);
+  const [welcomeMode, setWelcomeMode] = useState<WelcomeMode | null>(() => {
+    try {
+      if (localStorage.getItem(WELCOME_SEEN_KEY) !== '1') return 'first-time';
+      if (sessionStorage.getItem(WELCOME_SESSION_KEY) !== '1') return 'returning';
+    } catch {
+      return 'first-time';
+    }
+    return null;
+  });
+
+  const handleDismissWelcome = useCallback(() => {
+    try {
+      localStorage.setItem(WELCOME_SEEN_KEY, '1');
+      sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage failures in restricted modes
+    }
+    setWelcomeMode(null);
+  }, []);
   const [activeModule, setActiveModule] = useState<'sermon' | 'lyrics' | 'rhapsody' | 'media' | 'announcements' | 'bible' | 'service'>('sermon');
 
   // One message at a time; a newer one gets its full time (an older timer can't clear it early)
@@ -265,6 +285,8 @@ export const Dashboard: React.FC = () => {
     setSpeechLang,
     cleanFeed,
     setCleanFeed,
+    deepgramApiKey,
+    setDeepgramApiKey,
     startListening,
     stopListening,
     switchEngine,
@@ -399,7 +421,10 @@ export const Dashboard: React.FC = () => {
         onSetSpeechLang={setSpeechLang}
         cleanFeed={cleanFeed}
         onSetCleanFeed={setCleanFeed}
+        deepgramApiKey={deepgramApiKey}
+        onSetDeepgramApiKey={setDeepgramApiKey}
         onToggleMic={toggleMic}
+        onOpenWelcome={() => setWelcomeMode('first-time')}
         onOpenHotkeys={() => setShowHotkeysModal(true)}
         onOpenSettings={() => setShowSettingsModal(true)}
         onOpenNetworkCast={() => setShowNetworkCastModal(true)}
@@ -547,6 +572,9 @@ export const Dashboard: React.FC = () => {
         state={state}
         updateState={updateState}
       />
+
+      {/* Welcome / Launch Screen (first launch & per-session greeting) */}
+      {welcomeMode && <WelcomeScreen mode={welcomeMode} onEnter={handleDismissWelcome} />}
     </div>
   );
 };

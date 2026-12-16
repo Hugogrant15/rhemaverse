@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileUp, Music, Pencil, Plus, Search, Star, Trash2, Upload, X } from 'lucide-react';
+import { Download, FileUp, Music, Pencil, Plus, Search, Star, Trash2, Upload, X, Eye, Play, Sparkles } from 'lucide-react';
 import { SongItem, SongSlide } from '../data/songsData';
 import { VerseItem } from '../data/sampleData';
 import { StudioState } from '../stores/studioStore';
@@ -16,8 +16,39 @@ interface MusicStudioPaneProps {
 }
 
 const TONIGHT_KEY = 'rhemaverse_tonight_songs';
+const CHOIR_NAME_KEY = 'rhemaverse_choir_intro_name';
 // Enough results to scroll through; the count says how many matched in all
 const MAX_RESULTS = 150;
+
+function readChoirName(): string {
+  try {
+    const saved = localStorage.getItem(CHOIR_NAME_KEY);
+    if (!saved || saved === 'LOVEWORLD SINGERS') return 'LoveWorld Singers';
+    return saved;
+  } catch {
+    return 'LoveWorld Singers';
+  }
+}
+
+function choirIntroVerse(name: string, songTitle?: string): VerseItem {
+  const cleanName = name.trim() || 'LoveWorld Singers';
+  const cleanTitle = songTitle?.trim() || undefined;
+  return {
+    id: `choir-intro-${cleanName.toLowerCase().replace(/\s+/g, '-')}`,
+    book: 'MINISTERING',
+    chapter: 1,
+    verse: 1,
+    translation: 'CHOIR INTRO',
+    confidence: 100,
+    text: cleanTitle ? `MINISTERING: ${cleanName} — ${cleanTitle}` : `MINISTERING: ${cleanName}`,
+    isChoirIntro: true,
+    choirIntro: {
+      label: 'MINISTERING',
+      name: cleanName,
+      songTitle: cleanTitle
+    }
+  };
+}
 
 function readTonight(): string[] {
   try {
@@ -55,6 +86,9 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [tonight, setTonight] = useState<string[]>(readTonight);
+  const [choirName, setChoirName] = useState<string>(readChoirName);
+  const [includeSongTitle, setIncludeSongTitle] = useState<boolean>(false);
+  const [previewIntro, setPreviewIntro] = useState<boolean>(false);
   const [editor, setEditor] = useState<{ song: SongItem | null } | null>(null);
   const [importFiles, setImportFiles] = useState<File[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -84,8 +118,28 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
 
   // The song on the screens, so the panel opens on it
   const liveId = state.activeVerse?.isSong ? state.activeVerse.id : null;
+  const isChoirIntroLive = Boolean(state.isOnAir && state.activeVerse?.isChoirIntro);
   const liveSong = liveId ? library.find((s) => liveId.startsWith(`song-${s.id}-`)) : undefined;
   const selected = library.find((s) => s.id === selectedId) ?? liveSong ?? tonightSongs[0] ?? matches[0]?.song;
+  const introItem = choirIntroVerse(choirName, includeSongTitle ? selected?.title : undefined);
+
+  const updateChoirName = (val: string) => {
+    setChoirName(val);
+    try {
+      localStorage.setItem(CHOIR_NAME_KEY, val);
+    } catch {
+      // per-computer convenience only
+    }
+  };
+
+  const pushChoirIntroLive = () => {
+    updateState({
+      activeVerse: introItem,
+      isOnAir: true,
+      isTextCleared: false,
+      isBlackout: false
+    });
+  };
   const slides = selected?.slides ?? [];
   const liveIndex = selected && liveId ? slides.findIndex((s) => liveId === `song-${selected.id}-${s.id}`) : -1;
   const at = Math.min(position, Math.max(0, slides.length - 1));
@@ -119,6 +173,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
     if (!selected) return;
     const slide = selected.slides[index];
     if (!slide) return;
+    setPreviewIntro(false);
     setSelectedId(selected.id);
     setPosition(index);
     updateState({ activeVerse: slideVerse(selected, slide), isOnAir: true, isTextCleared: false, isBlackout: false });
@@ -238,31 +293,33 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
         <button
           type="button"
           onClick={() => selectSong(song)}
-          className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-start gap-2 transition ${
-            isSelected ? 'bg-amber-500/15 text-amber-200' : 'text-slate-200 hover:bg-slate-800/70'
+          className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-start gap-2 transition cursor-pointer ${
+            isSelected
+              ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200'
+              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70'
           }`}
         >
           {number !== undefined && <span className="w-4 shrink-0 text-[11px] font-bold text-slate-500 pt-px">{number}</span>}
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-bold truncate">{song.title}</span>
             {line ? (
-              <span className="block text-[10px] text-slate-400 truncate">“{line}”</span>
+              <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">“{line}”</span>
             ) : (
               song.artist && <span className="block text-[10px] text-slate-500 truncate">{song.artist}</span>
             )}
           </span>
-          {isLive && <span className="text-[9px] font-black text-emerald-400 pt-0.5">● LIVE</span>}
+          {isLive && <span className="text-[9px] font-black text-emerald-600 dark:text-emerald-400 pt-0.5">● LIVE</span>}
         </button>
       </li>
     );
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-[#0f1117] relative">
+    <div className="flex-1 flex overflow-hidden bg-slate-50 dark:bg-[#0f1117] text-slate-900 dark:text-slate-100 relative">
       {/* Column 1: the library */}
-      <aside className="w-80 border-r border-slate-800/80 flex flex-col bg-[#0d0f14]/80 shrink-0" aria-label="Song library">
-        <div className="h-10 px-3 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-amber-400 font-bold">
+      <aside className="w-80 border-r border-slate-200 dark:border-slate-800/80 flex flex-col bg-white dark:bg-[#0d0f14]/80 shrink-0" aria-label="Song library">
+        <div className="h-10 px-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold">
             <Music className="w-4 h-4" />
             <span className="uppercase tracking-wider text-[11px]">Songs</span>
             {songs && <span className="text-[10px] font-semibold text-slate-500">{library.length.toLocaleString()}</span>}
@@ -270,7 +327,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => importRef.current?.click()}
-              className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-[10px] border border-slate-700"
+              className="flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 font-bold text-[10px] border border-slate-300 dark:border-slate-700 cursor-pointer"
               title="Import song files (PDF, photo, text, ChordPro) — several at once"
             >
               <FileUp className="w-3 h-3" />
@@ -278,7 +335,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
             </button>
             <button
               onClick={() => setEditor({ song: null })}
-              className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px]"
+              className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] cursor-pointer"
               title="Add a song: paste its lyrics"
             >
               <Plus className="w-3 h-3 stroke-[3]" />
@@ -299,9 +356,9 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
           />
         </div>
 
-        <div className="p-2.5 border-b border-slate-800/80">
+        <div className="p-2.5 border-b border-slate-200 dark:border-slate-800/80">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2.5" />
             <input
               ref={searchRef}
               type="text"
@@ -313,10 +370,10 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                 if (e.key === 'Enter' && matches[0]) selectSong(matches[0].song);
               }}
               placeholder="Search by song title  ( / )"
-              className="w-full bg-slate-900 border border-slate-800 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500/50"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500/50"
             />
             {query && (
-              <button onClick={() => setQuery('')} className="absolute right-2 top-2 text-slate-500 hover:text-slate-300" title="Clear search">
+              <button onClick={() => setQuery('')} className="absolute right-2 top-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer" title="Clear search">
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
@@ -352,11 +409,11 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
           )}
         </div>
 
-        <div className="px-3 py-2 border-t border-slate-800 flex items-center gap-3 text-[10px]">
+        <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-3 text-[10px]">
           <button
             onClick={() => downloadLibraryBackup(library)}
             disabled={library.length === 0}
-            className="flex items-center gap-1 text-slate-400 hover:text-slate-200 disabled:opacity-40"
+            className="flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 disabled:opacity-40 cursor-pointer"
             title="Save the whole library to one file (keep it safe, or move it to another computer)"
           >
             <Download className="w-3 h-3" />
@@ -364,7 +421,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
           </button>
           <button
             onClick={() => restoreRef.current?.click()}
-            className="flex items-center gap-1 text-slate-400 hover:text-slate-200"
+            className="flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
             title="Bring songs back from a backup file"
           >
             <Upload className="w-3 h-3" />
@@ -386,22 +443,80 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
 
       {/* Column 2: the selected song */}
       <section className="flex-1 flex flex-col overflow-hidden" aria-label="Song">
+        {/* Choir / LoveWorld Singers Intro Bumper Bar */}
+        <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800/90 bg-slate-100/90 dark:bg-[#101320] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+            <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 shrink-0">
+              <Sparkles className="w-3.5 h-3.5" />
+              Ministering
+            </span>
+            <input
+              type="text"
+              aria-label="Ministering name"
+              value={choirName}
+              onChange={(e) => updateChoirName(e.target.value)}
+              placeholder="LoveWorld Singers"
+              className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1 text-xs font-bold uppercase text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500 w-44 sm:w-52"
+            />
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={includeSongTitle}
+                onChange={(e) => setIncludeSongTitle(e.target.checked)}
+                className="rounded text-amber-500 focus:ring-amber-500"
+              />
+              <span>Include song title</span>
+            </label>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPreviewIntro((p) => !p)}
+              aria-pressed={previewIntro}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                previewIntro
+                  ? 'bg-indigo-100 dark:bg-indigo-600/25 text-indigo-800 dark:text-indigo-200 border-indigo-400/60'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+              title="Preview the Ministering intro plate before going live"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>{previewIntro ? 'Previewing Intro' : 'Preview Intro'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={pushChoirIntroLive}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black transition shadow-md cursor-pointer ${
+                isChoirIntroLive
+                  ? 'bg-emerald-500 text-slate-950 ring-1 ring-emerald-300'
+                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+              }`}
+              title="Display the Ministering intro plate on screen before lyrics start"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>{isChoirIntroLive ? 'INTRO ON AIR' : 'Show Intro Live'}</span>
+            </button>
+          </div>
+        </div>
+
         {selected ? (
           <>
-            <div className="px-4 py-2.5 border-b border-slate-800 bg-[#0d0f17] flex items-center justify-between gap-3">
+            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d0f17] flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-extrabold text-slate-100 text-sm md:text-base truncate" title={selected.title}>
+                <h2 className="font-extrabold text-slate-900 dark:text-slate-100 text-sm md:text-base truncate" title={selected.title}>
                   {selected.title}
                 </h2>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {[selected.artist, `${slides.length} slides`].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => toggleTonight(selected)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                    tonight.includes(selected.id) ? 'bg-amber-500/15 text-amber-300 border-amber-500/40' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    tonight.includes(selected.id)
+                      ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400 dark:border-amber-500/40'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
                   title="Keep this song at the top of the list for tonight's service"
                 >
@@ -410,7 +525,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                 </button>
                 <button
                   onClick={() => setEditor({ song: selected })}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs border border-slate-700"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 font-bold text-xs border border-slate-300 dark:border-slate-700 cursor-pointer"
                   title="Edit this song"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -418,7 +533,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                 </button>
                 <button
                   onClick={() => void handleDelete(selected)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 font-bold text-xs border border-rose-800/50"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 font-bold text-xs border border-rose-200 dark:border-rose-800/50 cursor-pointer"
                   title="Delete this song"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -428,17 +543,25 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {current && (
+              {(previewIntro || current) && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 max-w-4xl">
                   <figure className="space-y-1">
-                    <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Strip over the camera ({state.ribbonHeight || '30%'})
+                    <figcaption className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      {previewIntro ? `Choir Intro — Strip (${state.ribbonHeight || '30%'})` : `Strip over the camera (${state.ribbonHeight || '30%'})`}
                     </figcaption>
-                    <ScreenMonitor state={{ ...state, displayMode: 'lower-third' }} verse={slideVerse(selected, current)} />
+                    <ScreenMonitor
+                      state={{ ...state, displayMode: 'lower-third' }}
+                      verse={previewIntro ? introItem : slideVerse(selected, current!)}
+                    />
                   </figure>
                   <figure className="space-y-1">
-                    <figcaption className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Full screen</figcaption>
-                    <ScreenMonitor state={{ ...state, displayMode: 'full' }} verse={slideVerse(selected, current)} />
+                    <figcaption className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      {previewIntro ? 'Choir Intro — Full screen' : 'Full screen'}
+                    </figcaption>
+                    <ScreenMonitor
+                      state={{ ...state, displayMode: 'full' }}
+                      verse={previewIntro ? introItem : slideVerse(selected, current!)}
+                    />
                   </figure>
                 </div>
               )}
@@ -450,10 +573,10 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                     <button
                       key={base}
                       onClick={() => jumpTo(base)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-black uppercase tracking-wide border transition ${
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-black uppercase tracking-wide border transition cursor-pointer ${
                         current && sectionBase(current.section) === base
                           ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                       title={`Show the next ${base.toLowerCase()}`}
                     >
@@ -463,7 +586,7 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                 </div>
               )}
 
-              <ol className="rounded-xl border border-slate-800 divide-y divide-slate-800/70 overflow-hidden" aria-label="Run-through">
+              <ol className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-transparent divide-y divide-slate-200 dark:divide-slate-800/70 overflow-hidden" aria-label="Run-through">
                 {slides.map((slide, i) => {
                   const isLive = i === liveIndex;
                   const isNext = liveIndex >= 0 ? i === liveIndex + 1 : i === at;
@@ -473,22 +596,26 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
                       <button
                         type="button"
                         onClick={() => goTo(i)}
-                        className={`w-full text-left px-3 py-2 flex items-start gap-3 transition ${
-                          isLive ? 'bg-emerald-500/15' : i === at ? 'bg-amber-500/10' : 'hover:bg-slate-800/60'
-                        } ${startsPart && i > 0 ? 'border-t-2 border-t-slate-700' : ''}`}
+                        className={`w-full text-left px-3 py-2 flex items-start gap-3 transition cursor-pointer ${
+                          isLive
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15'
+                            : i === at
+                              ? 'bg-amber-50 dark:bg-amber-500/10'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        } ${startsPart && i > 0 ? 'border-t-2 border-t-slate-300 dark:border-t-slate-700' : ''}`}
                       >
-                        <span className="w-28 shrink-0 text-[10px] font-black uppercase tracking-wide text-amber-300/80 pt-0.5 truncate">
+                        <span className="w-28 shrink-0 text-[10px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-300/80 pt-0.5 truncate">
                           {startsPart ? slide.section || '—' : ''}
                         </span>
-                        <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-100 leading-snug">
+                        <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                           {slide.lines.map((l, j) => (
                             <span key={j} className="block">{l}</span>
                           ))}
                         </span>
                         {isLive ? (
-                          <span className="text-[10px] font-black text-emerald-400 pt-0.5">● LIVE</span>
+                          <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 pt-0.5">● LIVE</span>
                         ) : (
-                          isNext && <span className="text-[10px] font-black text-slate-400 pt-0.5">NEXT</span>
+                          isNext && <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 pt-0.5">NEXT</span>
                         )}
                       </button>
                     </li>

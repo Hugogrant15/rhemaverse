@@ -5,12 +5,11 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && npx esbuild src/server.ts --bundle --platform=node --target=node20 --outfile=dist/server.cjs",
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@deepgram/sdk": "^3.9.0",
     "@rhemaverse/shared": "*",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

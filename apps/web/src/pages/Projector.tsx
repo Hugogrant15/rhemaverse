@@ -19,6 +19,8 @@ import { DEFAULT_TRANSITION } from '../data/transitions';
 import { countExtras } from '../utils/announcementText';
 import { GivingFullScreen } from '../components/GivingFullScreen';
 import { SongFullScreen } from '../components/SongFullScreen';
+import { ChoirIntroFullScreen } from '../components/ChoirIntroFullScreen';
+import { fullScreenBackdrop } from '../utils/stripStyles';
 
 const SCREEN_SOUND_KEY = 'rv_screen_sound';
 
@@ -195,10 +197,13 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
       !activeVerse.isPledgeTracker &&
       !activeVerse.isTimer &&
       !(activeVerse.isGiving && activeVerse.givingAccount) &&
+      !(activeVerse.isChoirIntro && activeVerse.choirIntro) &&
+      !(activeVerse.isPrayerPoint && activeVerse.prayerPoint) &&
       !(isAnnouncement && ann) &&
       !(activeVerse.isRhapsody && activeVerse.rhapsodySlide) &&
       !activeVerse.isSong
   );
+  const fullBackdrop = fullScreenBackdrop(activeTemplate, showText ? activeVerse : null);
 
   return (
     <div
@@ -260,14 +265,19 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
           and ribbon completely. Only this screen's own operator controls (z-50) sit above it. */}
       <ScreenTransition contentKey={coverKey} settings={transition} position="absolute" className="inset-0 z-40 pointer-events-none">
         {coverKey !== 'none' && resolvedCoverUrl && (
-          <CoverLayer src={resolvedCoverUrl} title={state.activeCover?.title || 'Church Standby Cover'} fitMode={state.activeCover?.fitMode} />
+          <CoverLayer
+            src={resolvedCoverUrl}
+            title={state.activeCover?.title || 'Church Standby Cover'}
+            fitMode={state.activeCover?.fitMode}
+            transform={state.activeCover?.transform}
+          />
         )}
       </ScreenTransition>
 
-      {/* 2. Static Background Backdrop Layer (Displays active template when camera, video, and cover are off) */}
+      {/* 2. Static Background Backdrop Layer (Displays active template — or content-synced Full-Screen look — when camera, video, and cover are off) */}
       {/* (key output: no backdrop behind the strip — the key colour must show there) */}
       {!cameraOn && !feedStream && !state.activeVideo?.isOnAir && !state.activeCover?.isOnAir && !(isKey ? isLowerThird : isTransparentForOBS) && activeTemplate.id !== 'song-ndi' && (
-        activeTemplate.backgroundImage ? (
+        (isLowerThird ? Boolean(activeTemplate.backgroundImage) : fullBackdrop.useTemplateImage) && activeTemplate.backgroundImage ? (
           <>
             <img
               src={activeTemplate.backgroundImage}
@@ -285,7 +295,7 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
         ) : (
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{ background: activeTemplate.backgroundStyle }}
+            style={{ background: isLowerThird ? activeTemplate.backgroundStyle : fullBackdrop.background }}
           />
         )
       )}
@@ -435,7 +445,13 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
         <ScreenTransition
           contentKey={textKey}
           settings={transition}
-          className={`z-10 w-full shrink-0 overflow-hidden ${state.ribbonHeight === '35%' ? 'h-[35vh] max-h-[35vh]' : 'h-[30vh] max-h-[30vh]'}`}
+          className={`z-10 w-full shrink-0 ${
+            (activeVerse?.isGiving && activeVerse.givingAccount && activeVerse.givingAccount.style !== 'band') ||
+            (activeVerse?.isAnnouncement && activeVerse.announcement && activeVerse.announcement.style !== 'band') ||
+            activeVerse?.isChoirIntro
+              ? 'overflow-visible'
+              : 'overflow-hidden'
+          } ${state.ribbonHeight === '35%' ? 'h-[35vh] max-h-[35vh]' : 'h-[30vh] max-h-[30vh]'}`}
           layerClassName="flex flex-col justify-end"
         >
           {showText && activeVerse && <LoveWorldRibbon verse={activeVerse} template={activeTemplate} ribbonHeight={state.ribbonHeight} />}
@@ -446,7 +462,7 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
       {!isLowerThird && (
         <ScreenTransition contentKey={textKey} settings={transition} className="z-10 w-full h-full max-h-full" layerClassName="flex flex-col items-center justify-center">
         {showText && activeVerse && (
-        <div className={`relative ${isScriptureSlide || activeVerse.isTimer || activeVerse.isSong || activeVerse.isPledgeTracker ? 'max-w-[94vw]' : 'max-w-6xl'} w-full h-full max-h-full flex flex-col items-center justify-center text-center py-1`}>
+        <div className={`relative ${isScriptureSlide || activeVerse.isTimer || activeVerse.isSong || activeVerse.isChoirIntro || activeVerse.isPledgeTracker ? 'max-w-[94vw]' : 'max-w-6xl'} w-full h-full max-h-full flex flex-col items-center justify-center text-center py-1`}>
           {/* A. FULL-SCREEN CINEMATIC TARGET GIVING & PLEDGE TRACKER */}
           {activeVerse.isPledgeTracker && (activeVerse.pledgeCampaign || state.pledgeCampaign) ? (
             <TargetGivingFullScreen campaign={activeVerse.pledgeCampaign || state.pledgeCampaign} />
@@ -454,6 +470,8 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
             <TimerDisplay timerSeconds={state.timerSeconds} title={resolveTimerTitle(state.timerTitle)} />
           ) : activeVerse.isGiving && activeVerse.givingAccount ? (
             <GivingFullScreen giving={activeVerse.givingAccount} />
+          ) : activeVerse.isChoirIntro && activeVerse.choirIntro ? (
+            <ChoirIntroFullScreen intro={activeVerse.choirIntro} />
           ) : isAnnouncement && ann ? (
             /* B. ANNOUNCEMENT FULL-SCREEN (ALL CAPS, BOLD & HIGH VISIBILITY) */
             <div className="space-y-6 text-center max-w-4xl mx-auto">
@@ -496,12 +514,44 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
                 </p>
               )}
             </div>
+          ) : activeVerse.isPrayerPoint && activeVerse.prayerPoint ? (
+            <div className="space-y-6 text-center max-w-5xl mx-auto px-6 py-4 animate-fade-in">
+              {activeVerse.prayerPoint.label && (
+                <p className="text-2xl md:text-4xl font-black uppercase tracking-[0.18em] text-amber-300 drop-shadow-md">
+                  {activeVerse.prayerPoint.label}
+                </p>
+              )}
+              <h1 className="text-4xl md:text-6xl lg:text-7xl font-black uppercase tracking-wide text-white leading-tight drop-shadow-2xl">
+                {activeVerse.prayerPoint.text}
+              </h1>
+              {activeVerse.prayerPoint.reference && (
+                <p className="text-2xl md:text-3xl font-bold text-amber-100 leading-snug drop-shadow-md">
+                  {activeVerse.prayerPoint.reference}
+                </p>
+              )}
+            </div>
           ) : activeVerse.isRhapsody && activeVerse.rhapsodySlide ? (
             /* RHAPSODY OF REALITIES FULL-SCREEN SLIDE */
             (() => {
               const slide = activeVerse.rhapsodySlide;
+              const isTitle = slide.type === 'title';
               const isConfession = slide.type === 'confession';
               const isAnchor = slide.type === 'anchor';
+
+              if (isTitle) {
+                return (
+                  <div className="space-y-6 text-center max-w-5xl mx-auto px-6 py-4 animate-fade-in">
+                    {slide.subtitle && (
+                      <p className="text-2xl md:text-4xl font-black uppercase tracking-[0.18em] text-amber-300 drop-shadow-md">
+                        {slide.subtitle}
+                      </p>
+                    )}
+                    <h1 className="text-4xl md:text-6xl lg:text-7xl font-black uppercase tracking-wide text-white leading-tight drop-shadow-2xl">
+                      {slide.title}
+                    </h1>
+                  </div>
+                );
+              }
 
               return (
                 <div className="space-y-6 text-center max-w-5xl mx-auto px-6 py-4 animate-fade-in">
@@ -509,7 +559,7 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
                     <h2 className="text-2xl md:text-4xl font-black uppercase tracking-wider text-amber-300 drop-shadow-md">
                       {slide.reference}
                     </h2>
-                  ) : slide.title ? (
+                  ) : slide.title && slide.type !== 'body' ? (
                     <h2 className="text-2xl md:text-4xl font-black uppercase tracking-wider text-amber-300 drop-shadow-md">
                       {slide.title}
                     </h2>
@@ -529,7 +579,7 @@ export const Projector: React.FC<ProjectorProps> = ({ output = 'projector' }) =>
                         : '0 4px 16px rgba(0,0,0,0.9)'
                     }}
                   >
-                    {isAnchor ? `"${slide.content}"` : slide.content}
+                    {isAnchor ? `“${slide.content}”` : slide.content}
                   </p>
                 </div>
               );

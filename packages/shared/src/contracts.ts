@@ -1,6 +1,6 @@
 
 // Mirrors apps/web/src/data/translations.ts (the registry); NIV was retired in Oct 2026
-export type TranslationCode = 'KJV' | 'BSB' | 'WEB' | 'ASV' | 'YLT' | 'NKJV' | 'NLT' | 'ESV' | 'AMP' | 'MSG' | 'YOR' | 'IBO' | 'HAU';
+export type TranslationCode = 'KJV' | 'BSB' | 'WEB' | 'ASV' | 'YLT' | 'NKJV' | 'NLT' | 'ESV' | 'AMP' | 'MSG' | 'NASB' | 'YOR' | 'IBO' | 'HAU';
 
 export interface VerseItem {
   id: string;

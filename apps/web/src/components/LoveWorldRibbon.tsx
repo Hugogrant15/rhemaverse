@@ -9,8 +9,10 @@ import { SongLyricsRibbonContent } from './ribbon/SongLyricsRibbonContent';
 import { TargetGivingRibbonContent } from './ribbon/TargetGivingRibbonContent';
 import { GivingRibbonContent } from './ribbon/GivingRibbonContent';
 import { GivingPlate } from './ribbon/GivingPlate';
+import { ChoirIntroPlate } from './ribbon/ChoirIntroPlate';
 import { isGivingPlate } from '../utils/givingText';
 import { AnnouncementRibbonContent } from './ribbon/AnnouncementRibbonContent';
+import { PrayerPointRibbonContent } from './ribbon/PrayerPointRibbonContent';
 import { TimerRibbonContent } from './ribbon/TimerRibbonContent';
 import { RhapsodyRibbonContent } from './ribbon/RhapsodyRibbonContent';
 import { resolveTimerTitle } from '../utils/timerTitles';
@@ -31,6 +33,7 @@ export const LoveWorldRibbon: React.FC<LoveWorldRibbonProps> = ({
   const { state } = useStudioState();
   const isSong = Boolean(verse.isSong);
   const isAnnouncement = Boolean(verse.isAnnouncement);
+  const isPrayerPoint = Boolean(verse.isPrayerPoint && verse.prayerPoint);
   const isRhapsody = Boolean(verse.isRhapsody && verse.rhapsodySlide);
   const isGiving = Boolean(verse.isGiving || verse.givingAccount);
   const isTimer = Boolean(verse.isTimer);
@@ -61,14 +64,23 @@ export const LoveWorldRibbon: React.FC<LoveWorldRibbonProps> = ({
   // An offering account shows as a plate over the camera, not as a full-width strip
   if (isGiving && giving && isGivingPlate(giving)) {
     return (
-      <div className={`w-full relative select-none animate-slide-up ${heightClass}`}>
+      <div className={`w-full relative overflow-visible select-none animate-slide-up ${heightClass}`}>
         <GivingPlate giving={giving} isCompact={isCompact} is35={is35} />
       </div>
     );
   }
 
-  // The strip's paint: the church's own strip for this kind of content, or the chosen look's
-  const look = stripLook(template, stripKindOf(verse));
+  // Choir / LoveWorld Singers intro bumper plate over the camera
+  if (verse.isChoirIntro && verse.choirIntro) {
+    return (
+      <div className={`w-full relative overflow-visible select-none animate-slide-up ${heightClass}`}>
+        <ChoirIntroPlate intro={verse.choirIntro} isCompact={isCompact} />
+      </div>
+    );
+  }
+
+  // Announcements, Opening Prayer & Rhapsody always keep the blue-dominant Royal Blue → Purple + crisp white border look
+  const look = stripLook(isPrayerPoint || isAnnouncement || isRhapsody ? undefined : template, stripKindOf(verse));
   const rimStyle: React.CSSProperties = {
     height: isCompact ? Math.max(1, look.rimPx * 0.3) : look.rimPx,
     background: look.rim,
@@ -143,6 +155,8 @@ export const LoveWorldRibbon: React.FC<LoveWorldRibbonProps> = ({
             <TimerRibbonContent timerSeconds={state.timerSeconds} title={resolveTimerTitle(state.timerTitle)} isCompact={isCompact} is35={is35} />
           ) : isGiving && giving ? (
             <GivingRibbonContent giving={giving} isCompact={isCompact} is35={is35} />
+          ) : isPrayerPoint && verse.prayerPoint ? (
+            <PrayerPointRibbonContent prayer={verse.prayerPoint} isCompact={isCompact} />
           ) : isAnnouncement && ann ? (
             <AnnouncementRibbonContent announcement={ann} isCompact={isCompact} is35={is35} />
           ) : isRhapsody && rhapsodySlide ? (

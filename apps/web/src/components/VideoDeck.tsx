@@ -35,6 +35,7 @@ interface VideoDeckProps {
 }
 
 const clampVolume = (v: number | undefined) => Math.max(0, Math.min(1, v ?? 1));
+const CHURCH_BACKDROP = 'linear-gradient(112deg, #0b1ec4 0%, #1426d4 46%, #5f1ec9 76%, #9c1ec6 100%)';
 
 interface DeckVideoProps {
   slot: DeckSlot;
@@ -120,12 +121,36 @@ const DeckVideo: React.FC<DeckVideoProps> = ({
     return () => cancelAnimationFrame(frame);
   }, [slot.role]);
 
+  const t = isProgram ? playback?.transform : undefined;
+  const fitMode = isProgram ? playback?.fitMode : undefined;
+  const zoom = t?.zoom ?? 1;
+  const scaleX = t?.scaleX ?? 1;
+  const scaleY = t?.scaleY ?? 1;
+  const offsetX = t?.offsetX ?? 0;
+  const offsetY = t?.offsetY ?? 0;
+  const stretch = Boolean(t?.stretch);
+  const hasCustomTransform = Boolean(
+    t && (zoom !== 1 || scaleX !== 1 || scaleY !== 1 || offsetX !== 0 || offsetY !== 0 || stretch)
+  );
+  const resolvedClassName = stretch
+    ? 'w-full h-full object-fill'
+    : fitMode === 'cover'
+      ? 'w-full h-full object-cover'
+      : fitMode === 'contain'
+        ? 'w-full h-full object-contain'
+        : videoClassName;
+
   return (
     <video
       ref={ref}
       src={src ?? undefined}
       crossOrigin="anonymous"
-      className={videoClassName}
+      className={resolvedClassName}
+      style={
+        hasCustomTransform
+          ? { transform: `translate(${offsetX}%, ${offsetY}%) scale(${zoom * scaleX}, ${zoom * scaleY})`, transformOrigin: 'center center' }
+          : undefined
+      }
       playsInline
       preload="auto"
       muted={!isProgram || !audible}
@@ -208,8 +233,10 @@ export const VideoDeck: React.FC<VideoDeckProps> = ({
             : slot.role === 'leaving'
             ? { animation: exitAnimation(transition.style, transition.durationMs) }
             : { animation: enterAnimation(transition.style, transition.durationMs) };
+        const backdropStyle =
+          slot.role === 'program' && program?.transform?.backdrop === 'church' ? { background: CHURCH_BACKDROP } : {};
         return (
-          <div key={slot.id} className={`absolute inset-0 ${z} bg-black flex items-center justify-center overflow-hidden pointer-events-none`} style={style}>
+          <div key={slot.id} className={`absolute inset-0 ${z} bg-black flex items-center justify-center overflow-hidden pointer-events-none`} style={{ ...backdropStyle, ...style }}>
             <DeckVideo
               slot={slot}
               playback={program}

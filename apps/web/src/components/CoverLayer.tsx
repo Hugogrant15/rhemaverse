@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CoverFitMode } from '../data/sampleCovers';
+import { CoverFitMode, CoverTransform } from '../data/sampleCovers';
 
 // Within this much of the screen's shape, filling edge-to-edge crops almost nothing
 const NEAR_SAME_SHAPE = 0.1;
+const CHURCH_BACKDROP = 'linear-gradient(112deg, #0b1ec4 0%, #1426d4 46%, #5f1ec9 76%, #9c1ec6 100%)';
 
 /**
  * Picks how a flier is drawn:
@@ -21,13 +22,14 @@ interface CoverLayerProps {
   src: string;
   title: string;
   fitMode?: CoverFitMode;
+  transform?: CoverTransform;
   /** Positioning / stacking for the host screen, e.g. 'z-40' */
   className?: string;
   onError?: () => void;
 }
 
-/** Full-screen standby flier. Always covers 100% of its box — no black bars, nothing showing through. */
-export const CoverLayer: React.FC<CoverLayerProps> = ({ src, title, fitMode = 'auto', className = '', onError }) => {
+/** Full-screen standby flier. Always covers 100% of its box — supports custom zoom, pan, stretch & backdrop. */
+export const CoverLayer: React.FC<CoverLayerProps> = ({ src, title, fitMode = 'auto', transform, className = '', onError }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const [imageRatio, setImageRatio] = useState<number | null>(null);
   const [screenRatio, setScreenRatio] = useState<number | null>(null);
@@ -49,10 +51,25 @@ export const CoverLayer: React.FC<CoverLayerProps> = ({ src, title, fitMode = 'a
   }, [src]);
 
   const fit = resolveCoverFit(fitMode, imageRatio, screenRatio);
+  const zoom = transform?.zoom ?? 1;
+  const scaleX = transform?.scaleX ?? 1;
+  const scaleY = transform?.scaleY ?? 1;
+  const offsetX = transform?.offsetX ?? 0;
+  const offsetY = transform?.offsetY ?? 0;
+  const stretch = Boolean(transform?.stretch);
+  const backdrop = transform?.backdrop ?? 'blur';
+  const hasCustomTransform = Boolean(
+    transform && (zoom !== 1 || scaleX !== 1 || scaleY !== 1 || offsetX !== 0 || offsetY !== 0 || stretch)
+  );
+  const showBackdrop = !stretch && (fit === 'contain' || zoom * scaleX < 1 || zoom * scaleY < 1 || offsetX !== 0 || offsetY !== 0);
 
   return (
-    <div ref={boxRef} className={`absolute inset-0 overflow-hidden bg-black ${className}`}>
-      {fit === 'contain' && (
+    <div
+      ref={boxRef}
+      className={`absolute inset-0 overflow-hidden bg-black ${className}`}
+      style={backdrop === 'church' ? { background: CHURCH_BACKDROP } : undefined}
+    >
+      {showBackdrop && backdrop === 'blur' && (
         <img
           src={src}
           alt=""
@@ -68,7 +85,14 @@ export const CoverLayer: React.FC<CoverLayerProps> = ({ src, title, fitMode = 'a
           if (img.naturalHeight > 0) setImageRatio(img.naturalWidth / img.naturalHeight);
         }}
         onError={onError}
-        className={`relative w-full h-full pointer-events-none ${fit === 'cover' ? 'object-cover' : 'object-contain'}`}
+        className={`relative w-full h-full pointer-events-none ${
+          stretch ? 'object-fill' : fit === 'cover' ? 'object-cover' : 'object-contain'
+        }`}
+        style={
+          hasCustomTransform
+            ? { transform: `translate(${offsetX}%, ${offsetY}%) scale(${zoom * scaleX}, ${zoom * scaleY})`, transformOrigin: 'center center' }
+            : undefined
+        }
       />
     </div>
   );

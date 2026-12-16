@@ -20,7 +20,7 @@ function withStyle(state: StudioState, style?: TransitionStyle): StudioState {
   return { ...state, transition: { ...(state.transition ?? DEFAULT_TRANSITION), style } };
 }
 
-/** Everything the board put on air goes off (the screens return to the camera / strip) */
+/** Everything the board put on air goes off (the screens return to the camera / strip, and audio stops) */
 function mediaOff(state: StudioState): StudioState {
   return {
     ...state,
@@ -51,9 +51,24 @@ export function takeMedia(prev: StudioState, item: MediaItem, style?: Transition
 
   if (item.kind === 'audio') {
     if (!item.url) return next;
+    const isFade = (style ?? next.transition?.style) === 'fade';
     return {
       ...next,
-      activeAudio: { id: item.id, url: item.url, title: item.title, isPlaying: true, isLoop: Boolean(s.loop), volume: s.volume ?? 1, startedAt: Date.now() }
+      // Stop any playing video so audio and video never clash simultaneously
+      activeVideo: next.activeVideo?.isOnAir
+        ? { ...next.activeVideo, isOnAir: false, isPlaying: false }
+        : next.activeVideo,
+      activeAudio: {
+        id: item.id,
+        url: item.url,
+        title: item.title,
+        isPlaying: true,
+        isLoop: Boolean(s.loop),
+        volume: s.volume ?? 1,
+        startedAt: Date.now(),
+        fadeInMs: isFade ? 2200 : 400,
+        fadeOutTrigger: undefined
+      }
     };
   }
 
@@ -63,6 +78,8 @@ export function takeMedia(prev: StudioState, item: MediaItem, style?: Transition
 
   switch (item.kind) {
     case 'video':
+      // Taking a regular video (with sound) stops any playing audio clip; silent motion_bg loops can coexist with audio
+      if (item.category !== 'motion_bg') next = stopAudio(next);
       return {
         ...next,
         activeVideo: {
@@ -77,13 +94,23 @@ export function takeMedia(prev: StudioState, item: MediaItem, style?: Transition
           volume: s.volume ?? 1,
           isMuted: false,
           isLoop: s.loop ?? item.category === 'motion_bg',
+          fitMode: s.fitMode,
+          transform: s.transform,
           seekTrigger: Date.now()
         }
       };
     case 'image':
       return {
         ...next,
-        activeCover: { id: item.id, title: item.title, url: item.url ?? '', category: item.category, fitMode: s.fitMode ?? 'auto', isOnAir: true }
+        activeCover: {
+          id: item.id,
+          title: item.title,
+          url: item.url ?? '',
+          category: item.category,
+          fitMode: s.fitMode ?? 'auto',
+          transform: s.transform,
+          isOnAir: true
+        }
       };
     case 'feed':
       return { ...next, liveFeed: { capturedAt: prev.liveFeed?.capturedAt ?? null, label: prev.liveFeed?.label ?? '', isOnAir: true } };
@@ -95,13 +122,33 @@ export function takePreview(prev: StudioState, style?: TransitionStyle): StudioS
   return prev.mediaPreview ? takeMedia(prev, prev.mediaPreview, style) : withStyle(prev, style);
 }
 
-/** Off air: back to the camera / strip, with the current transition */
+/** Off air: back to the camera / strip, and stops any playing audio clip */
 export function takeOffAir(prev: StudioState): StudioState {
-  return mediaOff(prev);
+  return stopAudio(mediaOff(prev));
 }
 
 export function stopAudio(prev: StudioState): StudioState {
-  return prev.activeAudio ? { ...prev, activeAudio: { ...prev.activeAudio, isPlaying: false } } : prev;
+  return prev.activeAudio ? { ...prev, activeAudio: { ...prev.activeAudio, isPlaying: false, fadeOutTrigger: undefined } } : prev;
+}
+
+export function toggleAudioPlay(prev: StudioState): StudioState {
+  if (!prev.activeAudio) return prev;
+  return { ...prev, activeAudio: { ...prev.activeAudio, isPlaying: !prev.activeAudio.isPlaying, fadeOutTrigger: undefined } };
+}
+
+export function restartAudio(prev: StudioState): StudioState {
+  if (!prev.activeAudio) return prev;
+  return { ...prev, activeAudio: { ...prev.activeAudio, isPlaying: true, startedAt: Date.now(), fadeInMs: 300, fadeOutTrigger: undefined } };
+}
+
+export function fadeOutAudio(prev: StudioState): StudioState {
+  if (!prev.activeAudio || !prev.activeAudio.isPlaying) return prev;
+  return { ...prev, activeAudio: { ...prev.activeAudio, fadeOutTrigger: Date.now() } };
+}
+
+export function seekAudio(prev: StudioState, seconds: number): StudioState {
+  if (!prev.activeAudio) return prev;
+  return { ...prev, activeAudio: { ...prev.activeAudio, seekTo: Math.max(0, seconds), seekTrigger: Date.now() } };
 }
 
 /** The next playlist item after `currentId` (null at the end, unless the list loops) */

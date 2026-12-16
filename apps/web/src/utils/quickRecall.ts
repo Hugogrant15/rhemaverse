@@ -8,7 +8,7 @@ export const RECALL_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 // their own content; only real Bible passages belong in Quick Recall
 export function isRecallable(v: VerseItem | null | undefined): v is VerseItem {
   return Boolean(
-    v && v.text && !(v.isSong || v.isTimer || v.isGiving || v.givingAccount || v.isPledgeTracker || v.isRhapsody || v.isAnnouncement)
+    v && v.text && !(v.isSong || v.isChoirIntro || v.isPrayerPoint || v.isTimer || v.isGiving || v.givingAccount || v.isPledgeTracker || v.isRhapsody || v.isAnnouncement)
   );
 }
 

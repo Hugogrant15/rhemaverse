@@ -13,12 +13,16 @@ import {
   DownloadCloud,
   Keyboard,
   SlidersHorizontal,
-  MonitorUp
+  MonitorUp,
+  Eye,
+  EyeOff,
+  KeyRound
 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine, SpeechStatus, SPEECH_LANGUAGES } from '../hooks/useRealAudioRecognition';
-import { showSuccessToast } from '../utils/alerts';
+import { confirmSaveAction, showErrorAlert, showSuccessToast } from '../utils/alerts';
 import { clearBibleCache } from '../services/bibleService';
+import { exportFullChurchBackup, parseChurchBackup, restoreFullChurchBackup } from '../utils/churchBackup';
 import { SpeechStatusBadge, speechHealthDotClass } from './SpeechStatusBadge';
 import { WhisperProgress } from '../services/whisperClient';
 import { useCameraVideo } from '../hooks/useCameraVideo';
@@ -47,6 +51,9 @@ interface HeaderProps {
   onSetSpeechLang?: (lang: string) => void;
   cleanFeed?: boolean;
   onSetCleanFeed?: (clean: boolean) => void;
+  deepgramApiKey?: string;
+  onSetDeepgramApiKey?: (key: string) => void;
+  onOpenWelcome?: () => void;
   onOpenHotkeys?: () => void;
   onOpenSettings?: () => void;
   onOpenNetworkCast?: () => void;
@@ -109,10 +116,15 @@ export const Header: React.FC<HeaderProps> = ({
   onSetSpeechLang,
   cleanFeed = false,
   onSetCleanFeed,
+  deepgramApiKey = '',
+  onSetDeepgramApiKey,
+  onOpenWelcome,
   onOpenHotkeys,
   onOpenSettings
 }) => {
   const [openMenu, setOpenMenu] = useState<Menu | null>(null);
+  const [showDgKey, setShowDgKey] = useState(false);
+  const backupFileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setOpenMenu(null), []);
   useDismiss(headerRef, openMenu !== null, closeMenu);
@@ -137,21 +149,50 @@ export const Header: React.FC<HeaderProps> = ({
     setOpenMenu(null);
   };
 
+  const handleExportChurchBackup = async () => {
+    setOpenMenu(null);
+    try {
+      const { songCount, keyCount } = await exportFullChurchBackup();
+      showSuccessToast(`Full backup saved (${songCount} songs · ${keyCount} church settings)`);
+    } catch (err) {
+      showErrorAlert('Backup failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRestoreChurchBackupFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const backup = parseChurchBackup(text);
+      const ok = await confirmSaveAction({
+        title: 'Restore Full Church Backup?',
+        text: `Import ${backup.songs.length} songs and ${Object.keys(backup.storage).length} church settings/decks (announcements, prayers, offering, Rhapsody, framing)?`,
+        confirmButtonText: 'Restore & Reload'
+      });
+      if (!ok) return;
+      await restoreFullChurchBackup(backup);
+      window.location.reload();
+    } catch (err) {
+      showErrorAlert('Restore failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const currentDevice = audioDevices.find((d) => d.deviceId === selectedDeviceId);
   const currentDeviceLabel = currentDevice?.label || (audioDevices.length > 0 ? audioDevices[0]?.label : 'Default Microphone');
-  const engineName = activeEngine === 'offline_ai' ? 'Offline AI' : 'Cloud speech';
+  const engineName = activeEngine === 'deepgram' ? 'Deepgram Nova-3' : activeEngine === 'offline_ai' ? 'Offline AI' : 'Chrome speech';
 
   return (
     <header
       ref={headerRef}
-      className="h-12 bg-white dark:bg-[#0c0e12] border-b border-slate-200 dark:border-slate-800/90 px-3 flex items-center justify-between relative z-30 select-none transition-colors gap-3"
+      className="h-12 bg-white dark:bg-[#0c0e12] border-b border-slate-200 dark:border-slate-800/90 px-3 flex items-center justify-between relative z-40 select-none transition-colors gap-3"
     >
       {/* LEFT: brand, File, service */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center gap-2 mr-2">
-          <div className="w-6 h-6 rounded-md bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 dark:text-amber-400 font-black text-[11px]">
-            RV
-          </div>
+          <img
+            src="/brand/rhemaverse-icon.png"
+            alt="RhemaVerse"
+            className="w-7 h-7 rounded-md object-contain shrink-0"
+          />
           <span className="hidden md:inline font-bold tracking-tight text-slate-900 dark:text-slate-100 text-sm">RhemaVerse</span>
         </div>
 
@@ -160,9 +201,21 @@ export const Header: React.FC<HeaderProps> = ({
             File
           </button>
           {openMenu === 'file' && (
-            <div className={`${MENU} left-0 w-52`}>
+            <div className={`${MENU} left-0 w-56`}>
               <button onClick={handleExportState} className={`${MENU_ITEM} justify-between`}>
                 <span>Export session…</span>
+              </button>
+              <button onClick={() => void handleExportChurchBackup()} className={`${MENU_ITEM} justify-between font-semibold text-amber-700 dark:text-amber-300`}>
+                <span>Export full church backup…</span>
+              </button>
+              <button
+                onClick={() => {
+                  setOpenMenu(null);
+                  backupFileRef.current?.click();
+                }}
+                className={MENU_ITEM}
+              >
+                <span>Restore church backup…</span>
               </button>
               <button
                 onClick={() => {
@@ -175,6 +228,17 @@ export const Header: React.FC<HeaderProps> = ({
                 Clear Bible cache
               </button>
               <div className="h-px bg-slate-200 dark:bg-slate-800 my-1" />
+              {onOpenWelcome && (
+                <button
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onOpenWelcome();
+                  }}
+                  className={MENU_ITEM}
+                >
+                  Welcome screen…
+                </button>
+              )}
               <button
                 onClick={() => {
                   setOpenMenu(null);
@@ -186,6 +250,17 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
           )}
+          <input
+            ref={backupFileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void handleRestoreChurchBackupFile(file);
+            }}
+          />
         </div>
 
         <div className="relative">
@@ -360,9 +435,10 @@ export const Header: React.FC<HeaderProps> = ({
               )}
               {(
                 [
-                  { id: 'auto', title: 'Automatic (recommended)', detail: 'Cloud when online, offline AI when the internet drops' },
-                  { id: 'offline_ai', title: 'Offline AI only', detail: 'Runs on this laptop, no internet needed' },
-                  { id: 'cloud', title: 'Cloud only', detail: "Chrome's speech service" }
+                  { id: 'auto', title: 'Automatic (recommended)', detail: 'Deepgram (if key set) → Chrome Speech → Offline AI' },
+                  { id: 'deepgram', title: 'Deepgram Nova-3', detail: '~0.5s streaming · works in Desktop App & Chrome' },
+                  { id: 'cloud', title: 'Chrome Speech only', detail: 'Free browser speech (Chrome only)' },
+                  { id: 'offline_ai', title: 'Offline AI only', detail: 'Runs on this laptop, no internet needed' }
                 ] as const
               ).map((opt) => (
                 <button key={opt.id} onClick={() => onSwitchEngine?.(opt.id)} className={`${MENU_ITEM} justify-between`}>
@@ -373,6 +449,42 @@ export const Header: React.FC<HeaderProps> = ({
                   {enginePreference === opt.id && <Check className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                 </button>
               ))}
+              {onSetDeepgramApiKey && (
+                <div className="mx-3 my-1.5 p-2 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      <KeyRound className="w-3 h-3 text-amber-500" />
+                      Deepgram API key
+                    </span>
+                    {deepgramApiKey.trim() && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                        Key saved
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative flex items-center">
+                    <input
+                      type={showDgKey ? 'text' : 'password'}
+                      value={deepgramApiKey}
+                      onChange={(e) => onSetDeepgramApiKey(e.target.value)}
+                      placeholder="Paste Deepgram key (local only)…"
+                      aria-label="Deepgram API key"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md pl-2 pr-7 py-1 text-[11px] text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowDgKey((s) => !s)}
+                      aria-label={showDgKey ? 'Hide key' : 'Show key'}
+                      className="absolute right-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showDgKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    Stored only on this PC. Leave blank to use Chrome Speech + Offline AI.
+                  </p>
+                </div>
+              )}
               <label className="px-3 py-1.5 flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-700 dark:text-slate-200" title="Accent model used by cloud speech">
                   Speech language

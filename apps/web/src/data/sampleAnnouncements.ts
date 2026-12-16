@@ -8,6 +8,10 @@ export interface AnnouncementItem {
   details?: string[];
   ctaOrContact?: string;
   body?: string; // Single flowing broadcast sentence
+  /** White-and-gold tab label on top of the Announcement Plate (default "CHURCH ANNOUNCEMENT") */
+  badgeLabel?: string;
+  /** 'plate' (default CC1 broadcast plate) or 'band' (full-width strap) */
+  style?: 'plate' | 'band';
   givingDetails?: {
     bankName: string;
     accountNumber: string;

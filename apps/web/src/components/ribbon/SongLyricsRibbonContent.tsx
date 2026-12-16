@@ -10,18 +10,34 @@ interface SongLyricsRibbonContentProps {
   is35?: boolean;
 }
 
+const HORN_BELL_SRC = '/image/golden-horn-bell.png';
+
 const MusicalStaffFlank: React.FC<{ isRight?: boolean; isCompact?: boolean }> = ({
   isRight = false,
   isCompact = false
 }) => (
   <div
-    className={`absolute bottom-0 top-0 w-[7%] pointer-events-none overflow-hidden select-none z-0 ${
-      isCompact ? 'opacity-60' : 'opacity-90'
+    className={`absolute bottom-0 top-0 w-[15%] pointer-events-none overflow-hidden select-none z-0 ${
+      isCompact ? 'opacity-75' : 'opacity-95'
     } ${isRight ? 'right-0 scale-x-[-1]' : 'left-0'}`}
   >
+    {/* 3D Golden Horn Bell anchored in the bottom corner, facing upward-right */}
+    <img
+      src={HORN_BELL_SRC}
+      alt=""
+      aria-hidden="true"
+      className="absolute object-contain pointer-events-none select-none z-0"
+      style={{
+        left: '-12%',
+        bottom: '-18%',
+        height: '96%',
+        aspectRatio: '1 / 1',
+        filter: 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.35))'
+      }}
+    />
     <svg
       viewBox="0 0 280 120"
-      className="w-full h-full filter drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]"
+      className="absolute inset-y-0 left-[14%] w-[86%] h-full z-10 filter drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]"
       preserveAspectRatio="none"
       fill="none"
     >
@@ -114,7 +130,7 @@ export const SongLyricsRibbonContent: React.FC<SongLyricsRibbonContentProps> = (
     <div className="w-full h-full relative overflow-hidden">
       <MusicalStaffFlank isCompact={isCompact} />
       <MusicalStaffFlank isRight={true} isCompact={isCompact} />
-      <div className="relative z-10 w-full h-full px-[7%] py-[0.5%]">
+      <div className="relative z-10 w-full h-full px-[9%] py-[0.5%]">
         <div ref={boxRef} className="relative w-full h-full">
           <FitArea fitKey={lines.join('|')} maxRatio={0.4} maxPx={ceilingPx} minPx={minPx} className={STRIP_TEXT_CLASS}>
             {lines.map((line, i) => (

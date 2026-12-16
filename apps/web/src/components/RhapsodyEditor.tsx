@@ -113,7 +113,7 @@ export const RhapsodyEditor: React.FC<RhapsodyEditorProps> = ({ article, existin
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const existingDates = useMemo(() => new Set(existing.filter((a) => a.id !== article?.id).map((a) => a.date)), [existing, article]);
 
-  const useText = (text: string, from: 'photo' | 'pdf' | 'text') => {
+  const applyImportedText = (text: string, from: 'photo' | 'pdf' | 'text') => {
     const found = parseRhapsodyText(text);
     setSource(from);
     if (found.length > 1) {
@@ -138,7 +138,7 @@ export const RhapsodyEditor: React.FC<RhapsodyEditorProps> = ({ article, existin
     try {
       const text = await readTextFromFile(file, (message, fraction) => setProgress({ message, fraction }));
       if (!text.trim()) throw new Error('No words were found in this file.');
-      useText(text, file.type.startsWith('image/') ? 'photo' : file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'text');
+      applyImportedText(text, file.type.startsWith('image/') ? 'photo' : file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'text');
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'The file couldn’t be read.');
       setStep('start');
@@ -211,7 +211,7 @@ export const RhapsodyEditor: React.FC<RhapsodyEditorProps> = ({ article, existin
                 <button type="button" onClick={() => setStep('review')} className="flex items-center gap-1.5 text-slate-400 hover:text-slate-200">
                   <PenLine className="w-3.5 h-3.5" /> Type it in yourself
                 </button>
-                <button type="button" disabled={!pasted.trim()} onClick={() => useText(pasted, 'text')} className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold">
+                <button type="button" disabled={!pasted.trim()} onClick={() => applyImportedText(pasted, 'text')} className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold">
                   Fill in from the text
                 </button>
               </div>

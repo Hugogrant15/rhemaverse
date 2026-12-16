@@ -12,6 +12,8 @@ import { FitArea } from './ribbon/FitArea';
 import { TargetGivingFullScreen } from './TargetGivingFullScreen';
 import { GivingFullScreen } from './GivingFullScreen';
 import { SongFullScreen } from './SongFullScreen';
+import { ChoirIntroFullScreen } from './ChoirIntroFullScreen';
+import { fullScreenBackdrop } from '../utils/stripStyles';
 
 interface ScreenMonitorProps {
   state: StudioState;
@@ -32,10 +34,11 @@ export const ScreenMonitor: React.FC<ScreenMonitorProps> = ({ state, verse, came
   const isLowerThird = state.displayMode === 'lower-third';
   const showCamera = Boolean(state.cameraEnabled && cameraStream !== undefined);
   const isLongText = (verse?.text?.length || 0) > 130;
+  const fullBackdrop = fullScreenBackdrop(activeTemplate, !isTextCleared ? verse : null);
 
   return (
     <div
-      className={`w-full rounded-lg border border-slate-300 dark:border-slate-800 relative flex flex-col overflow-hidden aspect-video ${
+      className={`w-full rounded-lg border border-slate-300 dark:border-slate-800 relative isolate flex flex-col overflow-hidden aspect-video ${
         isLowerThird ? 'justify-end bg-slate-950/80 p-0' : `justify-center text-center ${isLongText ? 'p-3 md:p-4' : 'p-4 md:p-5'}`
       }`}
       style={{ fontFamily: activeTemplate.fontFamily }}
@@ -50,13 +53,13 @@ export const ScreenMonitor: React.FC<ScreenMonitorProps> = ({ state, verse, came
         <div className="absolute inset-0 bg-black pointer-events-none" />
       ) : isLowerThird ? (
         <div className="absolute inset-0 bg-gradient-to-b from-[#1e1b4b] via-[#0f172a] to-[#020617] pointer-events-none" />
-      ) : activeTemplate.backgroundImage ? (
+      ) : fullBackdrop.useTemplateImage && activeTemplate.backgroundImage ? (
         <>
           <img src={activeTemplate.backgroundImage} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
           {!verse?.isSong && <div className="absolute inset-0 bg-black/40 pointer-events-none" />}
         </>
       ) : (
-        <div className="absolute inset-0 pointer-events-none" style={{ background: activeTemplate.backgroundStyle }} />
+        <div className="absolute inset-0 pointer-events-none" style={{ background: fullBackdrop.background }} />
       )}
 
       {children}
@@ -69,7 +72,15 @@ export const ScreenMonitor: React.FC<ScreenMonitorProps> = ({ state, verse, came
       )}
 
       {isLowerThird && !isBlackout && !isTextCleared && verse && (
-        <div className={`w-full z-10 shrink-0 ${state.ribbonHeight === '35%' ? 'h-[35%] max-h-[35%]' : 'h-[30%] max-h-[30%]'} overflow-hidden flex flex-col justify-end`}>
+        <div
+          className={`w-full z-10 shrink-0 ${state.ribbonHeight === '35%' ? 'h-[35%] max-h-[35%]' : 'h-[30%] max-h-[30%]'} ${
+            (verse.isGiving && verse.givingAccount && verse.givingAccount.style !== 'band') ||
+            (verse.isAnnouncement && verse.announcement && verse.announcement.style !== 'band') ||
+            verse.isChoirIntro
+              ? 'overflow-visible'
+              : 'overflow-hidden'
+          } flex flex-col justify-end`}
+        >
           <LoveWorldRibbon verse={verse} isCompact={true} template={activeTemplate} ribbonHeight={state.ribbonHeight} />
         </div>
       )}
@@ -113,6 +124,13 @@ export const ScreenMonitor: React.FC<ScreenMonitorProps> = ({ state, verse, came
         </div>
       )}
 
+      {/* Full screen: choir ministering intro */}
+      {!isLowerThird && !isBlackout && !isTextCleared && verse?.isChoirIntro && verse.choirIntro && (
+        <div className="absolute inset-0 z-10 pointer-events-none">
+          <ChoirIntroFullScreen intro={verse.choirIntro} minPx={5} />
+        </div>
+      )}
+
       {/* Full screen: song lines, the same slide the projector shows */}
       {!isLowerThird && !isBlackout && !isTextCleared && verse?.isSong && (
         <div className="absolute inset-0 z-10 pointer-events-none">
@@ -120,8 +138,54 @@ export const ScreenMonitor: React.FC<ScreenMonitorProps> = ({ state, verse, came
         </div>
       )}
 
+      {/* Full screen: opening prayer point */}
+      {!isLowerThird && !isBlackout && !isTextCleared && verse?.isPrayerPoint && verse.prayerPoint && (
+        <div className="absolute inset-0 z-10 px-[6%] py-[5%] pointer-events-none">
+          <FitArea
+            fitKey={JSON.stringify(verse.prayerPoint)}
+            maxRatio={0.14}
+            minPx={5}
+            className="leading-tight space-y-[0.35em] font-black uppercase tracking-wide drop-shadow-md"
+          >
+            {verse.prayerPoint.label && <p className="text-[0.55em] tracking-[0.16em] text-amber-300">{verse.prayerPoint.label}</p>}
+            <p className="text-white">{verse.prayerPoint.text}</p>
+            {verse.prayerPoint.reference && <p className="text-[0.55em] normal-case font-bold text-amber-100">{verse.prayerPoint.reference}</p>}
+          </FitArea>
+        </div>
+      )}
+
+      {/* Full screen: Rhapsody of Realities */}
+      {!isLowerThird && !isBlackout && !isTextCleared && verse?.isRhapsody && verse.rhapsodySlide && (
+        <div className="absolute inset-0 z-10 px-[6%] py-[5%] pointer-events-none">
+          <FitArea
+            fitKey={JSON.stringify(verse.rhapsodySlide)}
+            maxRatio={0.14}
+            minPx={5}
+            className="leading-tight space-y-[0.35em] font-black tracking-wide drop-shadow-md"
+          >
+            {verse.rhapsodySlide.type === 'title' ? (
+              <>
+                {verse.rhapsodySlide.subtitle && <p className="text-[0.55em] uppercase tracking-[0.16em] text-amber-300">{verse.rhapsodySlide.subtitle}</p>}
+                <p className="uppercase text-white">{verse.rhapsodySlide.title}</p>
+              </>
+            ) : (
+              <>
+                {(verse.rhapsodySlide.reference || (verse.rhapsodySlide.type !== 'body' && verse.rhapsodySlide.title)) && (
+                  <p className="text-[0.55em] uppercase tracking-wider text-amber-300">
+                    {verse.rhapsodySlide.reference || verse.rhapsodySlide.title}
+                  </p>
+                )}
+                <p className={verse.rhapsodySlide.type === 'confession' ? 'text-amber-100' : 'text-white'}>
+                  {verse.rhapsodySlide.type === 'anchor' ? `“${verse.rhapsodySlide.content}”` : verse.rhapsodySlide.content}
+                </p>
+              </>
+            )}
+          </FitArea>
+        </div>
+      )}
+
       {/* Full screen: scripture, pledge */}
-      {!isLowerThird && !isBlackout && !isTextCleared && verse && !verse.isTimer && !verse.isSong && !(verse.isAnnouncement && verse.announcement) && !(verse.isGiving && verse.givingAccount) && (
+      {!isLowerThird && !isBlackout && !isTextCleared && verse && !verse.isTimer && !verse.isSong && !(verse.isChoirIntro && verse.choirIntro) && !(verse.isPrayerPoint && verse.prayerPoint) && !(verse.isRhapsody && verse.rhapsodySlide) && !(verse.isAnnouncement && verse.announcement) && !(verse.isGiving && verse.givingAccount) && (
         <div className="relative z-10 w-full text-center space-y-1 overflow-y-auto scrollbar-none flex flex-col justify-center">
           {verse.isPledgeTracker && (verse.pledgeCampaign || state.pledgeCampaign) ? (
             <div className="relative w-full aspect-video max-h-full">

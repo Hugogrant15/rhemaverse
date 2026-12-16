@@ -1,6 +1,7 @@
 import { AnnouncementItem } from './sampleAnnouncements';
 import { RhapsodySlideItem } from './sampleRhapsody';
-export type { AnnouncementItem, RhapsodySlideItem };
+import { PrayerPointItem } from './samplePrayerPoints';
+export type { AnnouncementItem, RhapsodySlideItem, PrayerPointItem };
 
 export interface GivingAccount {
   id: string;
@@ -55,13 +56,23 @@ export const DEFAULT_PLEDGE_CAMPAIGN: PledgeCampaign = {
   ]
 };
 
+export interface ChoirIntro {
+  label?: string;
+  name: string;
+  songTitle?: string;
+}
+
 export interface VerseItem {
   /** Set when this is a KJV stand-in because the translation asked for couldn't be served */
   fallbackFor?: string;
   isAnnouncement?: boolean;
   announcement?: AnnouncementItem;
+  isPrayerPoint?: boolean;
+  prayerPoint?: PrayerPointItem;
   isGiving?: boolean;
   givingAccount?: GivingAccount;
+  isChoirIntro?: boolean;
+  choirIntro?: ChoirIntro;
   isSong?: boolean;
   songLines?: string[];
   /** Song slides only: every slide of the song, so each slide is drawn at one size for the whole song */

@@ -36,28 +36,28 @@ export const LiveFeedPanel: React.FC = () => {
     updateState((prev) => ({ ...prev, liveFeed: { capturedAt: prev.liveFeed?.capturedAt ?? null, label: prev.liveFeed?.label ?? '', isOnAir: value } }));
 
   return (
-    <section className="w-full max-w-4xl mx-auto rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3" aria-label="Zonal broadcast">
+    <section className="w-full max-w-4xl mx-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 space-y-3" aria-label="Zonal broadcast">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-          <Radio className={`w-4 h-4 ${onAir ? 'text-rose-500' : 'text-slate-400'}`} />
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <Radio className={`w-4 h-4 ${onAir ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400'}`} />
           Zonal broadcast (live feed)
         </h2>
-        {onAir && <span className="text-[11px] font-semibold text-rose-400">On screen</span>}
+        {onAir && <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">On screen</span>}
       </div>
 
       {!stream ? (
         <>
-          <ol className="text-xs text-slate-400 space-y-1 list-decimal list-inside leading-relaxed">
+          <ol className="text-xs text-slate-600 dark:text-slate-400 space-y-1 list-decimal list-inside leading-relaxed">
             <li>Open the zonal church's link in a Chrome tab and log in, as usual.</li>
             <li>
-              Click <b className="text-slate-200">Capture broadcast</b> and choose that <b className="text-slate-200">tab</b> (keep “Also share tab audio” ticked).
+              Click <b className="text-slate-900 dark:text-slate-200">Capture broadcast</b> and choose that <b className="text-slate-900 dark:text-slate-200">tab</b> (keep “Also share tab audio” ticked).
             </li>
           </ol>
           <button
             type="button"
             onClick={() => void capture()}
             disabled={busy}
-            className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-white text-slate-900 text-xs font-bold transition cursor-pointer disabled:opacity-60"
+            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold transition cursor-pointer disabled:opacity-60"
           >
             {busy ? 'Waiting for Chrome…' : 'Capture broadcast'}
           </button>
@@ -68,11 +68,11 @@ export const LiveFeedPanel: React.FC = () => {
             <CameraLiveLayer stream={stream} className="absolute inset-0 w-full h-full object-contain" />
           </div>
           <div className="flex-1 min-w-0 space-y-2">
-            <p className="text-xs text-slate-300 truncate" title={state.liveFeed?.label}>
+            <p className="text-xs text-slate-700 dark:text-slate-300 truncate" title={state.liveFeed?.label}>
               {state.liveFeed?.label || 'Broadcast'}
             </p>
             {!hasAudio && (
-              <p className="flex items-start gap-1.5 text-[11px] text-amber-300 leading-snug">
+              <p className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300 leading-snug">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
                 No sound captured. Re-pick the tab and keep “Also share tab audio” ticked.
               </p>
@@ -82,12 +82,12 @@ export const LiveFeedPanel: React.FC = () => {
                 type="button"
                 onClick={() => setOnAir(!onAir)}
                 className={`px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  onAir ? 'bg-slate-800 hover:bg-slate-700 text-rose-300' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  onAir ? 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-rose-600 dark:text-rose-300' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                 }`}
               >
                 {onAir ? 'Take off screen' : 'Put on screen'}
               </button>
-              <button type="button" onClick={() => void capture()} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">
+              <button type="button" onClick={() => void capture()} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold cursor-pointer">
                 <RefreshCw className="w-3.5 h-3.5" /> Re-pick tab
               </button>
               <button
@@ -97,7 +97,7 @@ export const LiveFeedPanel: React.FC = () => {
                   updateState((prev) => ({ ...prev, liveFeed: { label: prev.liveFeed?.label ?? '', isOnAir: false, capturedAt: null } }));
                   stopLiveFeed();
                 }}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-semibold cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 text-xs font-semibold cursor-pointer"
               >
                 <Square className="w-3 h-3" /> Stop capture
               </button>

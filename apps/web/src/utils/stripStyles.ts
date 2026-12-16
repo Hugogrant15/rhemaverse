@@ -9,7 +9,7 @@ import { SlideTemplate, VerseItem } from '../data/sampleData';
 
 export const CHURCH_DEFAULTS_ID = 'church-defaults';
 
-export type StripKind = 'song' | 'notice' | 'scripture';
+export type StripKind = 'song' | 'notice' | 'scripture' | 'prayer' | 'rhapsody';
 
 export interface StripLook {
   background: string;
@@ -22,49 +22,89 @@ export interface StripLook {
   rimPx: number;
 }
 
-export const GOLD_RIM = 'linear-gradient(90deg, #e8a20c 0%, #fbbf24 15%, #fde68a 50%, #fbbf24 85%, #e8a20c 100%)';
-const GOLD_GLOW = '0 0 15px rgba(245, 158, 11, 0.6)';
-const LIGHT_RIM = 'linear-gradient(90deg, rgba(191,219,254,0.45) 0%, rgba(238,242,255,0.85) 50%, rgba(191,219,254,0.45) 100%)';
-const LIGHT_GLOW = '0 0 10px rgba(165, 180, 252, 0.45)';
+// Beveled 3D metallic gold bar: champagne highlight on top, rich gold center, warm bronze bottom edge
+export const GOLD_RIM =
+  'linear-gradient(180deg, #fef9c3 0%, #fde047 22%, #f59e0b 58%, #b45309 88%, #78350f 100%)';
+const GOLD_GLOW = '0 0 16px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6)';
+const WHITE_RIM = 'linear-gradient(90deg, #e2e8f0 0%, #ffffff 50%, #e2e8f0 100%)';
+const WHITE_GLOW = '0 0 8px rgba(255, 255, 255, 0.45)';
+const BLUE_PURPLE_SWEEP = 'linear-gradient(112deg, #0b1ec4 0%, #1426d4 46%, #5f1ec9 76%, #9c1ec6 100%)';
 const SHADE = 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.22) 100%)';
 
 const CHURCH_STRIPS: Record<StripKind, StripLook> = {
-  // Screenshot 1: the song strip as it is now
+  // Screenshot 1: the song strip — purple → blue band with 10px beveled gold lines
   song: {
     background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.26) 100%), linear-gradient(90deg, #741d84 0%, #671b8a 22%, #5a2093 45%, #43278f 68%, #233f98 88%, #174aa0 100%)`,
     rim: GOLD_RIM,
     rimGlow: GOLD_GLOW,
-    rimPx: 7
+    rimPx: 10
   },
-  // Screenshot 2: the offering strip — royal blue on the left turning purple on the right
+  // Announcements & notices — blue-dominant Royal Blue → Purple sweep with crisp white borders
   notice: {
-    background: `${SHADE}, linear-gradient(90deg, #2228bf 0%, #3227c0 28%, #5523bd 58%, #7a1fba 82%, #921db4 100%)`,
-    rim: LIGHT_RIM,
-    rimGlow: LIGHT_GLOW,
-    rimPx: 3
+    background: BLUE_PURPLE_SWEEP,
+    rim: WHITE_RIM,
+    rimGlow: WHITE_GLOW,
+    rimPx: 4
   },
-  // Screenshot 3: the scripture strip — a deep royal blue, a touch of violet at the right
+  // Opening Prayer — exact blue-dominant Royal Blue → Purple sweep with crisp white borders
+  prayer: {
+    background: BLUE_PURPLE_SWEEP,
+    rim: WHITE_RIM,
+    rimGlow: WHITE_GLOW,
+    rimPx: 4
+  },
+  // Rhapsody of Realities — blue-dominant Royal Blue → Purple sweep with crisp white borders (no emblem)
+  rhapsody: {
+    background: BLUE_PURPLE_SWEEP,
+    rim: WHITE_RIM,
+    rimGlow: WHITE_GLOW,
+    rimPx: 4
+  },
+  // Screenshot 3: the scripture strip — deep royal blue with 10px beveled gold lines
   scripture: {
     background: `${SHADE}, linear-gradient(90deg, #1b2bb3 0%, #2131ba 40%, #2c2fb8 70%, #3d2aab 100%)`,
-    rim: LIGHT_RIM,
-    rimGlow: LIGHT_GLOW,
-    rimPx: 3
+    rim: GOLD_RIM,
+    rimGlow: GOLD_GLOW,
+    rimPx: 10
   }
 };
 
 export function stripKindOf(verse: VerseItem): StripKind {
   if (verse.isSong) return 'song';
-  if (verse.isAnnouncement || verse.isGiving || verse.givingAccount || verse.isRhapsody || verse.isTimer || verse.isPledgeTracker) return 'notice';
+  if (verse.isPrayerPoint) return 'prayer';
+  if (verse.isRhapsody) return 'rhapsody';
+  if (verse.isAnnouncement || verse.isGiving || verse.givingAccount || verse.isTimer || verse.isPledgeTracker) return 'notice';
   return 'scripture';
 }
 
-const accentRim = (accent: string) => `linear-gradient(90deg, ${accent}99 0%, ${accent} 50%, ${accent}99 100%)`;
+const GOLD_ACCENTS = new Set(['#fde047', '#fbbf24', '#f6c453', '#eab308']);
+const beveledAccentRim = (accent: string) =>
+  `linear-gradient(180deg, #ffffffcc 0%, ${accent} 32%, ${accent}cc 72%, rgba(0,0,0,0.45) 100%)`;
+
+function rimForTemplate(template: SlideTemplate): { rim: string; rimGlow: string } {
+  if (GOLD_ACCENTS.has(template.accentColor.toLowerCase())) {
+    return { rim: GOLD_RIM, rimGlow: GOLD_GLOW };
+  }
+  return {
+    rim: beveledAccentRim(template.accentColor),
+    rimGlow: `0 0 12px ${template.accentColor}80, inset 0 1px 0 rgba(255, 255, 255, 0.45)`
+  };
+}
 
 /** The strip's paint for this look and this kind of content. */
 export function stripLook(template: SlideTemplate | undefined, kind: StripKind): StripLook {
   if (!template || template.id === CHURCH_DEFAULTS_ID) return CHURCH_STRIPS[kind];
+  if (template.id === 'song-ndi') {
+    return {
+      background: template.backgroundStyle,
+      rim: beveledAccentRim(template.accentColor),
+      rimGlow: `0 0 10px ${template.accentColor}60`,
+      rimPx: 3
+    };
+  }
+  const { rim, rimGlow } = rimForTemplate(template);
   if (template.strip) {
-    return { background: template.strip, rim: template.stripRim ?? GOLD_RIM, rimGlow: GOLD_GLOW, rimPx: 6 };
+    return { background: template.strip, rim, rimGlow, rimPx: 10 };
   }
   if (template.backgroundImage) {
     return {
@@ -72,10 +112,29 @@ export function stripLook(template: SlideTemplate | undefined, kind: StripKind):
       image: template.backgroundImage,
       // Light enough to see which picture it is; the words keep their dark shadow on top
       overlay: 'linear-gradient(180deg, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.48) 100%)',
-      rim: accentRim(template.accentColor),
-      rimGlow: `0 0 12px ${template.accentColor}80`,
-      rimPx: 4
+      rim,
+      rimGlow,
+      rimPx: 10
     };
   }
-  return { background: template.backgroundStyle, rim: accentRim(template.accentColor), rimGlow: `0 0 12px ${template.accentColor}80`, rimPx: 4 };
+  return { background: template.backgroundStyle, rim, rimGlow, rimPx: 10 };
+}
+
+/**
+ * Full-screen backdrop synced with the Ribbon look so Full Screen and Ribbon never clash in color:
+ * - Announcements, Opening Prayer, and Rhapsody always keep the blue-dominant Royal Blue → Purple sweep.
+ * - On "Church defaults", Songs and Scripture match their strip colors.
+ * - On any other template, Songs/Scripture/Choir use the active template's backgroundStyle or photo.
+ */
+export function fullScreenBackdrop(
+  template: SlideTemplate,
+  verse: VerseItem | null | undefined
+): { background: string; useTemplateImage: boolean } {
+  if (verse?.isAnnouncement || verse?.isPrayerPoint || verse?.isRhapsody) {
+    return { background: CHURCH_STRIPS[stripKindOf(verse)].background, useTemplateImage: false };
+  }
+  if (template.id === CHURCH_DEFAULTS_ID && verse) {
+    return { background: CHURCH_STRIPS[stripKindOf(verse)].background, useTemplateImage: false };
+  }
+  return { background: template.backgroundStyle, useTemplateImage: Boolean(template.backgroundImage) };
 }

@@ -14,7 +14,7 @@ RhemaVerse's on-screen graphics are inspired by international Christian broadcas
 - **Typography:**
   - Scripture Reference Badges: Heavy uppercase sans-serif (`font-mono` / `tracking-wider`).
   - Bible Text: Elegant, readable serif or modern high-contrast sans-serif (`text-2xl` to `text-3xl`).
-  - Translation Tags: Distinct gold capsules (e.g. `KJV`, `NIV`, `AMP`).
+  - Translation Tags: Distinct gold capsules (e.g. `KJV`, `NKJV`, `AMP`).
 
 ---
 
@@ -39,22 +39,24 @@ RhemaVerse separates the operator's workspace from the audience output using ded
                                  │
      ┌───────────────────────────┼───────────────────────────┐
      ▼                           ▼                           ▼
-  /studio                   /lower-third                /projector
+     /                      /lower-third                /projector
 (Operator Desk)         (vMix / OBS Stream)         (Sanctuary Wall)
  - Lyrics search         - Transparent BG            - High-contrast 4K
  - Audio VU meters       - Clean LoveWorld Ribbon    - Fullscreen lyrics
- - Speech live queue     - 0ms WebSocket Sync        - Stage confidence view
+ - Speech live queue     - 0ms BroadcastChannel      - /stage confidence view
  - SweetAlert modals     - Zero UI buttons           - Auto-resize fonts
 ```
 
 ### Route Specifications:
-1. **`/studio` (Operator Command Center):**
+1. **`/` (Operator Command Center):**
    - Full control console with live audio VU meters, transcription feed, song library, announcement editor, and settings.
 2. **`/lower-third` (Streaming Alpha Output):**
    - Renders **strictly** the transparent lower-third graphics without any buttons, scrollbars, or studio controls.
    - Fed into vMix via Web Browser Input or OBS Studio via Browser Source.
-3. **`/projector` (Auditorium / LED Display):**
-   - High-contrast output designed to be dragged onto a second physical display or projector output.
+3. **`/projector` & `/key` (Auditorium / Switcher Outputs):**
+   - High-contrast output designed to be dragged onto a second physical display or switcher key input.
+4. **`/stage` (Pastor's Confidence Display):**
+   - Clock, countdown, media-desk stage messages, and large-print reading for the pastor's laptop.
 
 ---
 
@@ -67,7 +69,7 @@ RhemaVerse utilizes a dual-tier synchronization system ensuring zero perceived d
                │
        ┌───────┴───────┐
        ▼               ▼
-[ BroadcastChannel ]  [ Socket.IO Relay ]
+[ BroadcastChannel ]  [ WebSocket Relay (ws) ]
   (Same PC / 0ms)     (Church LAN / < 5ms)
        │               │
        ▼               ▼
@@ -76,8 +78,8 @@ RhemaVerse utilizes a dual-tier synchronization system ensuring zero perceived d
 
 1. **`BroadcastChannel` API:**  
    When the operator and the browser output run on the same computer, updates transmit through the browser's internal IPC bus with **true 0 millisecond latency**.
-2. **Socket.IO LAN Relay:**  
-   When using a dedicated streaming PC or projector laptop, the server relays `STUDIO_STATE_UPDATE` packets across the church local area network in under **5 milliseconds**.
+2. **WebSocket LAN Relay (`ws`):**  
+   When using a dedicated streaming PC or projector laptop, the server relays state updates (`BROADCAST_STATE` → `UPDATE_STATE`) within the window's room across the church local area network in under **5 milliseconds**.
 
 ---
 

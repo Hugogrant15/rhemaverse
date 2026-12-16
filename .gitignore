@@ -45,3 +45,9 @@ apps/server/media/
 
 # Photos/videos of the church AV setup (reference only, never committed)
 church-setup-media/
+
+# Electron desktop installers
+apps/desktop/release/
+
+# Filled publisher application forms (contain personal contact details)
+docs/Bible_App_Website_Proposal_RhemaVerse_Filled.docx

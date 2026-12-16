@@ -1,7 +1,7 @@
 import React from 'react';
 import { AnnouncementItem } from '../../data/sampleAnnouncements';
-import { FitArea, BROADCAST_SHADOW } from './FitArea';
 import { realTitle, stripSentence } from '../../utils/announcementText';
+import { FitArea, BROADCAST_SHADOW } from './FitArea';
 
 interface AnnouncementRibbonContentProps {
   announcement: AnnouncementItem;
@@ -9,34 +9,77 @@ interface AnnouncementRibbonContentProps {
   is35?: boolean;
 }
 
+const CC1_EMBLEM_SRC = '/image/for%20offering.png';
+
 /**
- * An announcement on the strip: the headline + one sentence (typed, or built from the date and place);
- * the rows layout is only for announcements with neither. Every word is shown, as large as the strip
- * allows — the console's small monitors fit the same way, so they show exactly what the screens show.
+ * 100% full-width church announcement ribbon: blue-dominant Royal Blue → Purple backdrop with crisp white
+ * borders, the CC1 circular emblem docked cleanly on the left (unless text-only 'band' is chosen), and
+ * bold, oversized white text auto-fitted for back-of-hall readability.
  */
-export const AnnouncementRibbonContent: React.FC<AnnouncementRibbonContentProps> = ({ announcement: ann, isCompact = false }) => {
-  const broadcastBody = stripSentence(ann);
+export const AnnouncementRibbonContent: React.FC<AnnouncementRibbonContentProps> = ({
+  announcement: ann,
+  isCompact = false
+}) => {
   const title = realTitle(ann);
-  const fitKey = [title, broadcastBody, ann.dateTime, ann.venue, ...(ann.details ?? []), ann.ctaOrContact].join('|');
+  const sentence = stripSentence(ann);
+  const hasSentence = Boolean(sentence);
+  const showEmblem = ann.style !== 'band';
+  const minPx = isCompact ? 5 : 14;
 
   return (
-    <div className="w-full h-full px-[2.5%] py-[1%]">
-      <FitArea fitKey={fitKey} maxRatio={0.26} minPx={isCompact ? 5 : 12} className="leading-tight text-balance">
-        {broadcastBody ? (
-          <p className="font-extrabold text-white" style={{ textShadow: BROADCAST_SHADOW }}>
-            {title && <span className="font-black uppercase tracking-wide">{title} </span>}
-            <span className="font-bold text-slate-50">{broadcastBody}</span>
-          </p>
+    <div className="w-full h-full flex items-center gap-[1.8%] px-[1.5%] py-[0.5%]">
+      {showEmblem && (
+        <div className="h-[92%] shrink-0 flex items-center justify-center" style={{ aspectRatio: '1 / 1' }}>
+          <img
+            src={CC1_EMBLEM_SRC}
+            alt="Christ Embassy Central Church 1"
+            className="w-full h-full object-contain"
+          />
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 h-full">
+        {hasSentence ? (
+          <FitArea
+            fitKey={`${title ?? ''}|${sentence}`}
+            maxRatio={0.46}
+            minPx={minPx}
+            className="leading-[1.08] text-balance"
+          >
+            <p className="font-black text-white" style={{ textShadow: BROADCAST_SHADOW }}>
+              {title && (
+                <span className="font-black uppercase tracking-wide text-white mr-[0.35em]">
+                  {title}
+                </span>
+              )}
+              <span className="font-extrabold text-white">{sentence}</span>
+            </p>
+          </FitArea>
         ) : (
-          <div className="space-y-[0.15em]" style={{ textShadow: BROADCAST_SHADOW }}>
-            {title && <p className="font-black uppercase tracking-wide text-white">{title}</p>}
-            {ann.details && ann.details.length > 0 && (
-              <p className="text-[0.55em] font-bold uppercase tracking-wide text-slate-100">{ann.details.join(' · ')}</p>
+          <FitArea
+            fitKey={`${title ?? ''}|${ann.details?.join('|') ?? ''}|${ann.ctaOrContact ?? ''}`}
+            maxRatio={0.44}
+            minPx={minPx}
+            className="leading-[1.1] space-y-[0.16em] text-balance"
+          >
+            {title && (
+              <p className="font-black uppercase tracking-wide text-white" style={{ textShadow: BROADCAST_SHADOW }}>
+                {title}
+              </p>
             )}
-            {ann.ctaOrContact && <p className="text-[0.55em] font-black uppercase tracking-wider text-amber-400">{ann.ctaOrContact}</p>}
-          </div>
+            {ann.details && ann.details.length > 0 && (
+              <p className="text-[0.68em] font-black uppercase text-white" style={{ textShadow: BROADCAST_SHADOW }}>
+                {ann.details.join(' · ')}
+              </p>
+            )}
+            {ann.ctaOrContact && (
+              <p className="text-[0.62em] font-black uppercase text-amber-300" style={{ textShadow: BROADCAST_SHADOW }}>
+                {ann.ctaOrContact}
+              </p>
+            )}
+          </FitArea>
         )}
-      </FitArea>
+      </div>
     </div>
   );
 };

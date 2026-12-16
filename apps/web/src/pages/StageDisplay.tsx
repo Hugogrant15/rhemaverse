@@ -13,6 +13,11 @@ import { givingLines, givingTitle } from '../utils/givingText';
 
 /** What the pastor should read for the item on the screens (heading + body), whatever kind it is */
 function readingFor(v: VerseItem): { heading: string; body: string; isScripture: boolean } {
+  if (v.isChoirIntro && v.choirIntro) {
+    const label = v.choirIntro.label || 'Ministering';
+    const body = [v.choirIntro.name, v.choirIntro.songTitle ? `“${v.choirIntro.songTitle}”` : ''].filter(Boolean).join('\n');
+    return { heading: label, body, isScripture: false };
+  }
   if (v.isSong) return { heading: v.book || 'Worship', body: (v.songLines ?? v.text.split('\n')).filter((l) => l.trim()).join('\n'), isScripture: false };
   if (v.isAnnouncement && v.announcement) {
     const a = v.announcement;
@@ -23,7 +28,14 @@ function readingFor(v: VerseItem): { heading: string; body: string; isScripture:
     return { heading: givingTitle(g) || 'Giving', body: givingLines(g).map((l) => `${l.number} · ${l.bank}`).join('\n'), isScripture: false };
   }
   if (v.isPledgeTracker) return { heading: 'Target giving', body: 'Pledge tracker on screen', isScripture: false };
-  if (v.isRhapsody && v.rhapsodySlide) return { heading: v.rhapsodySlide.reference || v.rhapsodySlide.title || 'Rhapsody of Realities', body: v.rhapsodySlide.content, isScripture: false };
+  if (v.isPrayerPoint && v.prayerPoint) {
+    return { heading: v.prayerPoint.label || 'Opening Prayer', body: [v.prayerPoint.text, v.prayerPoint.reference].filter(Boolean).join('\n'), isScripture: false };
+  }
+  if (v.isRhapsody && v.rhapsodySlide) {
+    const r = v.rhapsodySlide;
+    if (r.type === 'title') return { heading: r.subtitle || 'Rhapsody of Realities', body: r.title, isScripture: false };
+    return { heading: r.reference || r.title || 'Rhapsody of Realities', body: r.content, isScripture: false };
+  }
   return { heading: `${v.book} ${v.chapter}:${v.verse}`, body: v.text, isScripture: true };
 }
 
@@ -65,17 +77,19 @@ export const StageDisplay: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          {timerRunning && <span className="w-3 h-3 rounded-full bg-emerald-400 animate-ping" />}
-          {timerTitle && <span className="text-sm font-black uppercase tracking-widest text-red-300 text-right max-w-[220px] leading-tight">{timerTitle}</span>}
-          <span
-            className={`text-4xl font-mono font-black tracking-wider px-4 py-1 rounded-lg ${
-              isExpired ? 'bg-red-700 text-white animate-pulse' : isUrgent ? 'bg-red-600 text-white' : 'bg-slate-900 border border-red-500/50 text-red-400'
-            }`}
-          >
-            {timeFormatted} {isExpired ? 'TIME UP' : 'REMAINING'}
-          </span>
-        </div>
+        {(timerRunning || Boolean(activeVerse?.isTimer)) && (
+          <div className="flex items-center gap-3">
+            {timerRunning && <span className="w-3 h-3 rounded-full bg-emerald-400 animate-ping" />}
+            {timerTitle && <span className="text-sm font-black uppercase tracking-widest text-red-300 text-right max-w-[220px] leading-tight">{timerTitle}</span>}
+            <span
+              className={`text-4xl font-mono font-black tracking-wider px-4 py-1 rounded-lg ${
+                isExpired ? 'bg-red-700 text-white animate-pulse' : isUrgent ? 'bg-red-600 text-white' : 'bg-slate-900 border border-red-500/50 text-red-400'
+              }`}
+            >
+              {timeFormatted} {isExpired ? 'TIME UP' : 'REMAINING'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Message from the media desk */}

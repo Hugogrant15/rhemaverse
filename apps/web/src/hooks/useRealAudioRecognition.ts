@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { parseScriptureWithContext, detectTranslationSwitchIntent, detectRecallDirective, ArmedContext } from '../utils/clientScriptureNlp';
 import { whisperClient, WhisperProgress } from '../services/whisperClient';
+import { matchOfflineBibleQuote, preloadBibleSearchIndex } from '../services/bibleService';
+import { readDeepgramApiKey, saveDeepgramApiKey, startDeepgramStream } from '../services/deepgramClient';
 
-export type SpeechEnginePreference = 'auto' | 'cloud' | 'offline_ai';
-export type ActiveSpeechEngine = 'cloud' | 'offline_ai';
+export type SpeechEnginePreference = 'auto' | 'deepgram' | 'cloud' | 'offline_ai';
+export type ActiveSpeechEngine = 'deepgram' | 'cloud' | 'offline_ai';
 
 /** What the operator needs to know about voice capture right now. */
 export type SpeechHealth =
@@ -79,10 +81,13 @@ function readSetting(key: string): string | null {
     return null;
   }
 }
-const ENGINE_PREFERENCES: SpeechEnginePreference[] = ['auto', 'cloud', 'offline_ai'];
+const ENGINE_PREFERENCES: SpeechEnginePreference[] = ['auto', 'deepgram', 'cloud', 'offline_ai'];
 function readEnginePreference(): SpeechEnginePreference {
   const saved = readSetting('rv_speech_engine');
   return ENGINE_PREFERENCES.includes(saved as SpeechEnginePreference) ? (saved as SpeechEnginePreference) : 'auto';
+}
+function isElectronHost(): boolean {
+  return typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent);
 }
 function writeSetting(key: string, value: string) {
   try {
@@ -125,6 +130,7 @@ export function useRealAudioRecognition({
   // Speech engine state
   const [enginePreference, setEnginePreference] = useState<SpeechEnginePreference>(readEnginePreference);
   const [activeEngine, setActiveEngine] = useState<ActiveSpeechEngine>('cloud');
+  const [deepgramApiKey, setDeepgramApiKeyState] = useState<string>(readDeepgramApiKey);
   const [offlineProgress, setOfflineProgress] = useState<WhisperProgress | null>(null);
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>({ health: 'idle', detail: '' });
   // Whether cloud speech hears the selected input (true) or Windows' default mic (false); null until known
@@ -135,6 +141,8 @@ export function useRealAudioRecognition({
   const [cleanFeed, setCleanFeedState] = useState<boolean>(() => readSetting('rv_clean_audio_feed') === 'true');
   const speechLangRef = useRef(speechLang);
   const cleanFeedRef = useRef(cleanFeed);
+  const deepgramApiKeyRef = useRef(deepgramApiKey);
+  const deepgramSessionRef = useRef<{ stop: () => void } | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -208,6 +216,7 @@ export function useRealAudioRecognition({
   const onScriptureDetectedRef = useRef(onScriptureDetected);
   const onTranslationSwitchRequestedRef = useRef(onTranslationSwitchRequested);
   const onRecallRequestedRef = useRef(onRecallRequested);
+  const lastQuoteHitRef = useRef<{ key: string; at: number } | null>(null);
 
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
@@ -243,10 +252,36 @@ export function useRealAudioRecognition({
         themeTitle: scripture.themeTitle,
         relatedPassages: scripture.relatedPassages
       });
-    } else if (onTranslationSwitchRequestedRef.current && isFinal) {
-      const requestedTranslation = detectTranslationSwitchIntent(transcript);
-      if (requestedTranslation) {
-        onTranslationSwitchRequestedRef.current(requestedTranslation, transcript);
+    } else {
+      // Voice Quote-by-Memory Matching: if the pastor quotes a recognizable 5+ word verse phrase
+      // without saying the reference (e.g. "God has not given us the spirit of fear"), match offline KJV.
+      const wordCount = transcript.trim().split(/\s+/).length;
+      if (isFinal || wordCount >= 6) {
+        const quote = matchOfflineBibleQuote(transcript);
+        if (quote) {
+          const quoteKey = `${quote.book}-${quote.chapter}-${quote.verse}`;
+          const now = Date.now();
+          const prev = lastQuoteHitRef.current;
+          if (!prev || prev.key !== quoteKey || now - prev.at > 15000) {
+            lastQuoteHitRef.current = { key: quoteKey, at: now };
+            onScriptureDetectedRef.current({
+              book: quote.book,
+              chapter: quote.chapter,
+              verse: quote.verse,
+              rawText: transcript,
+              isThematic: true,
+              themeTitle: `Quote match · “${quote.matchedPhrase}”`
+            });
+            return;
+          }
+        }
+      }
+
+      if (onTranslationSwitchRequestedRef.current && isFinal) {
+        const requestedTranslation = detectTranslationSwitchIntent(transcript);
+        if (requestedTranslation) {
+          onTranslationSwitchRequestedRef.current(requestedTranslation, transcript);
+        }
       }
     }
   }, [isContextEnabled]);
@@ -279,11 +314,19 @@ export function useRealAudioRecognition({
     recognitionRef.current = null;
   };
 
+  const stopDeepgram = () => {
+    if (deepgramSessionRef.current) {
+      deepgramSessionRef.current.stop();
+      deepgramSessionRef.current = null;
+    }
+  };
+
   // Start Offline Whisper Engine using currently active MediaStream and AudioContext
   const startOfflineWhisper = useCallback((stream: MediaStream, audioCtx?: AudioContext | null) => {
     activeEngineRef.current = 'offline_ai';
     setActiveEngine('offline_ai');
     stopCloud();
+    stopDeepgram();
 
     const ctx = audioCtx || audioContextRef.current || new AudioContext();
     audioContextRef.current = ctx;
@@ -313,6 +356,7 @@ export function useRealAudioRecognition({
     }
 
     stopCloud();
+    stopDeepgram();
     if (!whileOfflineCovers) {
       activeEngineRef.current = 'cloud';
       setActiveEngine('cloud');
@@ -442,33 +486,101 @@ export function useRealAudioRecognition({
     else recognition.start();
   };
 
-  // While offline AI covers for a failed cloud connection, keep trying cloud in the background
+  // While offline AI covers for a failed cloud connection, keep trying cloud/Deepgram in the background
   const startRecoveryProbes = () => {
     if (recoveryTimerRef.current) clearInterval(recoveryTimerRef.current);
     recoveryTimerRef.current = setInterval(() => {
       if (!shouldListenRef.current || !onFallbackRef.current || !mediaStreamRef.current) return;
       if (enginePreferenceRef.current === 'offline_ai' || !navigator.onLine) return;
-      setSpeechStatus({ health: 'fallback', detail: 'Network too weak for cloud speech — offline AI is covering. Trying cloud again…' });
-      startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+      setSpeechStatus({ health: 'fallback', detail: 'Network too weak for cloud speech — offline AI is covering. Trying online speech again…' });
+      if (deepgramApiKeyRef.current.trim() && enginePreferenceRef.current !== 'cloud') {
+        startDeepgramRecognition(mediaStreamRef.current, audioContextRef.current);
+      } else {
+        startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+      }
     }, CLOUD_RECOVERY_PROBE_MS);
   };
 
-  // Network came back: try cloud straight away instead of waiting for the next probe
+  const startDeepgramRecognition = (stream: MediaStream, audioCtx?: AudioContext | null) => {
+    const key = deepgramApiKeyRef.current.trim();
+    if (!key) {
+      if (enginePreferenceRef.current === 'auto' && getCloudRecognizer() && !isElectronHost()) {
+        startCloudRecognition(stream, audioCtx);
+      } else {
+        setSpeechStatus({ health: 'offline', detail: 'Add a Deepgram key in Setup or use Chrome/Offline AI' });
+        startOfflineWhisper(stream, audioCtx);
+      }
+      return;
+    }
+
+    stopCloud();
+    stopDeepgram();
+    whisperClient.stopRecording();
+    activeEngineRef.current = 'deepgram';
+    setActiveEngine('deepgram');
+    setSpeechStatus({ health: 'reconnecting', detail: 'Connecting to Deepgram Nova-3…' });
+
+    const fallbackFromDeepgram = (reason: string) => {
+      if (!shouldListenRef.current || !mediaStreamRef.current) return;
+      onFallbackRef.current = true;
+      if (enginePreferenceRef.current === 'auto' && getCloudRecognizer() && navigator.onLine && !isElectronHost()) {
+        setSpeechStatus({ health: 'fallback', detail: `${reason} — switched to Chrome speech` });
+        startCloudRecognition(mediaStreamRef.current, audioContextRef.current);
+      } else {
+        setSpeechStatus({ health: 'fallback', detail: `${reason} — offline AI is covering` });
+        startOfflineWhisper(mediaStreamRef.current, audioContextRef.current);
+        startRecoveryProbes();
+      }
+    };
+
+    deepgramSessionRef.current = startDeepgramStream(stream, key, speechLangRef.current, {
+      onReady: () => {
+        if (!shouldListenRef.current) return;
+        onFallbackRef.current = false;
+        clearCloudTimers();
+        setSpeechStatus({ health: 'live', detail: 'Deepgram Nova-3 (live · Bible terms boosted)' });
+      },
+      onTranscript: (text, isFinal) => {
+        handleSpeechTextRef.current(text, isFinal);
+      },
+      onError: (msg) => {
+        deepgramSessionRef.current = null;
+        if (enginePreferenceRef.current === 'deepgram') {
+          setMicError(msg);
+        }
+        fallbackFromDeepgram(msg);
+      },
+      onClose: () => {
+        if (!deepgramSessionRef.current) return;
+        deepgramSessionRef.current = null;
+        if (shouldListenRef.current && activeEngineRef.current === 'deepgram') {
+          fallbackFromDeepgram('Deepgram connection closed');
+        }
+      }
+    });
+  };
+
+  // Network came back: try cloud/Deepgram straight away instead of waiting for the next probe
   useEffect(() => {
     const onOnline = () => {
       if (shouldListenRef.current && onFallbackRef.current && mediaStreamRef.current && enginePreferenceRef.current !== 'offline_ai') {
-        startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+        if (deepgramApiKeyRef.current.trim() && enginePreferenceRef.current !== 'cloud') {
+          startDeepgramRecognition(mediaStreamRef.current, audioContextRef.current);
+        } else {
+          startCloudRecognition(mediaStreamRef.current, audioContextRef.current, true);
+        }
       }
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startCloudRecognition]);
 
   // Health check: words flowing? connection slow?
   useEffect(() => {
     if (!isListening) return;
     const timer = setInterval(() => {
-      if (activeEngineRef.current !== 'cloud') return;
+      if (activeEngineRef.current !== 'cloud' && activeEngineRef.current !== 'deepgram') return;
       setSpeechStatus((prev) => {
         if (prev.health === 'reconnecting' || prev.health === 'fallback' || prev.health === 'offline') return prev;
         const now = Date.now();
@@ -511,15 +623,27 @@ export function useRealAudioRecognition({
     clearCloudTimers();
     onFallbackRef.current = false;
     networkFailuresRef.current = 0;
+    const hasDeepgramKey = Boolean(deepgramApiKeyRef.current.trim());
+
     if (preference === 'offline_ai' || (preference === 'auto' && !navigator.onLine)) {
       setSpeechStatus({
         health: 'offline',
         detail: preference === 'offline_ai' ? 'Offline AI (on this computer)' : 'No internet — using offline AI'
       });
       startOfflineWhisper(stream, audioCtx);
+    } else if (preference === 'deepgram' || (preference === 'auto' && hasDeepgramKey)) {
+      startDeepgramRecognition(stream, audioCtx);
     } else {
       whisperClient.stopRecording();
-      startCloudRecognition(stream, audioCtx);
+      if (isElectronHost() && preference === 'auto') {
+        setSpeechStatus({
+          health: 'offline',
+          detail: 'Offline AI (add Deepgram key in Setup for 0.5s cloud speech)'
+        });
+        startOfflineWhisper(stream, audioCtx);
+      } else {
+        startCloudRecognition(stream, audioCtx);
+      }
     }
   };
 
@@ -528,6 +652,7 @@ export function useRealAudioRecognition({
       setMicError(null);
       shouldListenRef.current = true;
       lastWordsAtRef.current = Date.now();
+      preloadBibleSearchIndex();
 
       // 1. Request real microphone stream with strict noise cancellation & speech focus
       const stream = await getMediaStreamForDevice(selectedDeviceId);
@@ -625,6 +750,7 @@ export function useRealAudioRecognition({
       cancelAnimationFrame(animationFrameRef.current);
     }
     stopCloud();
+    stopDeepgram();
     whisperClient.stopRecording();
 
     if (mediaStreamRef.current) {
@@ -653,6 +779,15 @@ export function useRealAudioRecognition({
     writeSetting('rv_speech_engine', preference); // per computer, like the speech language
     if (!isListening || !mediaStreamRef.current) return;
     startEngineFor(mediaStreamRef.current, audioContextRef.current, preference);
+  };
+
+  const setDeepgramApiKey = (nextKey: string) => {
+    setDeepgramApiKeyState(nextKey);
+    deepgramApiKeyRef.current = nextKey;
+    saveDeepgramApiKey(nextKey);
+    if (isListening && mediaStreamRef.current && (enginePreferenceRef.current === 'deepgram' || enginePreferenceRef.current === 'auto')) {
+      startEngineFor(mediaStreamRef.current, audioContextRef.current, enginePreferenceRef.current);
+    }
   };
 
   // Preload whisper model in background when page loads if user pre-cached it
@@ -684,6 +819,8 @@ export function useRealAudioRecognition({
     setSpeechLang,
     cleanFeed,
     setCleanFeed,
+    deepgramApiKey,
+    setDeepgramApiKey,
     startListening,
     stopListening,
     switchEngine,

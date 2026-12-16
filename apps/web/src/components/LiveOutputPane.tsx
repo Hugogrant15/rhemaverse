@@ -182,7 +182,13 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
             followClock
           />
           {coverOn && resolvedCoverUrl && (
-            <CoverLayer src={resolvedCoverUrl} title={state.activeCover?.title || 'Church Standby Cover'} fitMode={state.activeCover?.fitMode} className="z-40 pointer-events-none" />
+            <CoverLayer
+              src={resolvedCoverUrl}
+              title={state.activeCover?.title || 'Church Standby Cover'}
+              fitMode={state.activeCover?.fitMode}
+              transform={state.activeCover?.transform}
+              className="z-40 pointer-events-none"
+            />
           )}
           <div
             className="absolute inset-0 z-[45] bg-black pointer-events-none"

@@ -31,7 +31,8 @@ apps/web/
 ├── public/                     # Static assets, wallpapers, and sample media
 ├── src/
 │   ├── components/             # Reusable UI modules & studio panels
-│   │   ├── AnnouncementsStudioPane.tsx # Church Announcements & Offering Accounts Manager
+│   │   ├── AnnouncementsStudioPane.tsx # Church Announcements & Offering Accounts coordinator
+│   │   ├── announcements/              # Split subcomponents (AnnouncementsList, GivingAccountsList, AnnouncementModal, GivingAccountModal)
 │   │   ├── BibleLibraryPane.tsx        # Fast offline Bible book/chapter navigator
 │   │   ├── CameraLiveLayer.tsx         # Video player layer for vMix/USB camera capture
 │   │   ├── EnginePane.tsx              # Sermon workspace: live caption + history, "Heard this service", topics, manual lookup

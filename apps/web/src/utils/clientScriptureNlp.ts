@@ -78,6 +78,27 @@ export const BOOK_MAP: Record<string, string> = {
   'revelation': 'Revelation', 'revelations': 'Revelation', 'rev': 'Revelation'
 };
 
+const CANONICAL_BOOKS: string[] = Array.from(new Set(Object.values(BOOK_MAP)));
+
+/**
+ * Resolves exact aliases ("2 cor", "matt") AND 3+ letter prefixes ("2 cori", "2cori", "ephe", "philip")
+ * when followed by chapter & verse numbers, so fast manual shorthand always works.
+ */
+function resolveBookKey(rawKey: string): string | undefined {
+  const clean = rawKey.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (BOOK_MAP[clean]) return BOOK_MAP[clean];
+
+  // Handle "2cori" (missing space) as well as "2 cori"
+  const m = clean.match(/^([123])?\s*([a-z]+)$/);
+  if (!m) return undefined;
+  const num = m[1] ? `${m[1]} ` : '';
+  const word = m[2];
+  if (word.length < 3) return undefined;
+
+  const targetPrefix = `${num}${word}`;
+  return CANONICAL_BOOKS.find((b) => b.toLowerCase().startsWith(targetPrefix));
+}
+
 // Spoken translation names, built from the one translation registry. Matched as WHOLE words, longest
 // first: plain substring matching used to hear "amp" inside "example", switch to The Message on any
 // "the message of…", and turn "new king james" into KJV (because "king james" was checked first).
@@ -183,12 +204,11 @@ export function parseScriptureWithContext(
 
   const normalized = normalizeTranscript(rawText);
 
-  // CASE 1: Full Direct pattern: "romans 8:28" or "2 corinthians 5:17"
+  // CASE 1: Full Direct pattern: "romans 8:28", "2 corinthians 5:17", or shorthand "2 cori 5 11" / "2cori 5 11"
   const directPattern = /\b(\d?\s*[a-z]+)\s+(\d+)[:\s]+(\d+)(?:\s*(?:-|to|through)\s*(\d+))?\b/i;
   const match = normalized.match(directPattern);
   if (match) {
-    const bookKey = match[1].trim();
-    const canonical = BOOK_MAP[bookKey];
+    const canonical = resolveBookKey(match[1]);
     if (canonical) {
       return {
         scripture: {
@@ -207,8 +227,7 @@ export function parseScriptureWithContext(
   const convPattern = /\b(\d?\s*[a-z]+)\s+(?:chapter\s+)?(\d+)\s+(?:verses?\s+)?(\d+)\b/i;
   const cMatch = normalized.match(convPattern);
   if (cMatch) {
-    const bookKey = cMatch[1].trim();
-    const canonical = BOOK_MAP[bookKey];
+    const canonical = resolveBookKey(cMatch[1]);
     if (canonical) {
       return {
         scripture: {
@@ -227,7 +246,7 @@ export function parseScriptureWithContext(
   const now = Date.now();
   if (currentContext && now - currentContext.timestamp <= ARMED_CONTEXT_TTL_MS) {
     // Look for chapter and verse numbers: e.g. "11:1", "11 1", "11.1", "chapter 8 verse 28", "11:1-5"
-    const numberFollowup = /(?:chapter\s+)?(\d+)[:\.\s]+(?:verses?\s+)?(\d+)(?:\s*(?:-|to|through)\s*(\d+))?/i;
+    const numberFollowup = /(?:chapter\s+)?(\d+)[:.\s]+(?:verses?\s+)?(\d+)(?:\s*(?:-|to|through)\s*(\d+))?/i;
     const nMatch = normalized.match(numberFollowup);
     if (nMatch) {
       return {

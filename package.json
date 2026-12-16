@@ -12,9 +12,10 @@
     "dev:server": "npm run dev --workspace=apps/server",
     "dev:all": "npm run dev --workspaces --parallel",
     "build": "npm run build --workspaces",
-    "typecheck": "npm run typecheck --workspaces"
-  },
-  "dependencies": {
-    "sweetalert2": "^11.26.25"
+    "start": "npm run start --workspace=apps/server",
+    "build:desktop": "npm run build && npm run dist --workspace=apps/desktop",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "npm run lint --workspace=apps/web",
+    "test": "npm run test --workspace=apps/web"
   }
 }

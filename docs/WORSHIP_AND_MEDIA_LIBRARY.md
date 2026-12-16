@@ -64,18 +64,9 @@ Displaying accurate church bank accounts for tithes, offerings, and partnership 
 In Ribbon mode an offering account shows as a **plate over the camera** (`ribbon/GivingPlate.tsx`), modelled on
 the plate the church sees on the LoveWorld feed — not as a full-width strip:
 
-- **Size and place:** 70 % of the screen width and **30 % of its height** (the user's choice, 2026-11-16), centred, on the bottom
-  edge; the camera shows all round it. The same size at 30 % and 35 % (those buttons don't apply to it), and
-  the Look picker doesn't recolour it. It is drawn inside the strip's own container (`LoveWorldRibbon` returns
-  the plate instead of the strip), so the projector, /key, the console monitors and the form preview all get it.
-- **Parts:** a white title tab ("TO GIVE USING BANK TRANSFER (NAIRA)", editable per account as `title`); a blue
-  body in a gold band (one inline SVG, viewBox 1000 × 240, no picture file). **The left end is a bend**: from the
-  bottom-left tip it sweeps up and round into the top edge, the gold thickest along it; the right end leans.
-  13 real flags (`ribbon/FlagFan.tsx`) rise out of the bend: their poles start at the centre of the bend's
-  arc (below the plate), and a clip-path (`#plate-above-bend`) hides whatever falls behind the plate.
-- **Text:** "ACCOUNT NO:" in yellow with the number in white, the largest text, its digits spaced out so it is easy to copy down (`DIGIT_GAP` 0.24 em letter-spacing, never real spaces, so it cannot wrap; 59 px at 1080p, 39 px at 720p); below it
-  ACCOUNT NAME and BANK in yellow with their values in white (30–37 px, shared size, wrap to two or three lines).
-  Each zone is a `FitArea`, so long names shrink to fit.
+- **Size and place:** **92 % of the screen width** and **100 % of the active strip height (30 % or 35 %)**, centred on the bottom edge; the camera shows round it. It is drawn inside the strip's own container (`LoveWorldRibbon` returns the plate instead of the strip), so the projector, /key, the console monitors and the form preview all get it.
+- **Parts:** the **CC1 / LoveWorld circular emblem** (`public/image/Gemini_Generated_Image_rvnvx5rvnvx5rvnv-Photoroom.png`, with the international flags built in) docked on the left overlapping the plate edge (rising to 110 % height on live screens, 100 % in compact previews); a white title tab ("TO GIVE USING BANK TRANSFER (NAIRA)", editable per account as `title`); and a wide royal-blue body in a gold band with a leaning right edge.
+- **Text:** **ACCOUNT NO:** in yellow (`0.62em`) beside an oversized, heavy-bold white account number occupying **52 % of the body height** (`DIGIT_GAP` 0.14 em letter-spacing) so congregations at the back of the hall can read every digit clearly; below it, **ACCOUNT NAME** and **BANK** in yellow with their values in white. Each zone is a `FitArea`, so long names shrink to fit.
 - **Two accounts take turns** (10 s each, `PLATE_TURN_MS`), one on the plate at a time, nothing like "1/2" on
   screen. **The change-over is meant to be noticed:** the details fade out over the last half second of a turn
   (`FADE_OUT_MS`, keyframes `rv-plate-out`), the next account fades in rising slightly (`rv-plate-in`, 750 ms),

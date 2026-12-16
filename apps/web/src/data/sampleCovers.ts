@@ -45,6 +45,35 @@ export const SAMPLE_CHURCH_COVERS: CoverItem[] = [
   }
 ];
 
+export type CoverBackdrop = 'blur' | 'black' | 'church';
+
+export interface CoverTransform {
+  /** Uniform zoom multiplier (1 = 100%, range 0.5 – 2.5) */
+  zoom: number;
+  /** Independent horizontal width scale (1 = 100%, range 0.5 – 2.0) to widen left/right edges */
+  scaleX?: number;
+  /** Independent vertical height scale (1 = 100%, range 0.5 – 2.0) to expand top/bottom edges */
+  scaleY?: number;
+  /** Horizontal pan offset in % (-50 to +50) */
+  offsetX: number;
+  /** Vertical pan offset in % (-50 to +50) */
+  offsetY: number;
+  /** Stretch image to fill exact 16:9 edges without cropping */
+  stretch?: boolean;
+  /** Backdrop shown behind edges when zoomed out or letterboxed */
+  backdrop?: CoverBackdrop;
+}
+
+export const DEFAULT_COVER_TRANSFORM: CoverTransform = {
+  zoom: 1,
+  scaleX: 1,
+  scaleY: 1,
+  offsetX: 0,
+  offsetY: 0,
+  stretch: false,
+  backdrop: 'blur'
+};
+
 export interface ActiveCoverState {
   id: string;
   title: string;
@@ -52,6 +81,7 @@ export interface ActiveCoverState {
   isOnAir: boolean;
   category?: 'welcome' | 'event' | 'communion' | 'prayer' | 'giving' | 'custom' | string;
   fitMode?: CoverFitMode;
+  transform?: CoverTransform;
 }
 
 // 'cover' = fills the screen edge-to-edge (crops); 'contain' = whole flier + blurred fill; 'auto' = picks per image

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Globe, X, Copy, Check, ExternalLink, Tv, Monitor, Layers, Wifi, QrCode } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Globe, X, Copy, Check, ExternalLink, Tv, Monitor, Layers, MonitorUp, QrCode } from 'lucide-react';
 
 interface NetworkCastModalProps {
   isOpen: boolean;
@@ -9,6 +9,15 @@ interface NetworkCastModalProps {
 export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onClose }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const host = window.location.host;
@@ -17,25 +26,32 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
 
   const links = [
     {
+      id: 'key',
+      name: 'Switcher Feed — Green (Feelworld / vMix)',
+      desc: 'Solid chroma-key green behind the ribbon for hardware video switchers',
+      url: `${origin}/key`,
+      icon: <MonitorUp className="w-4 h-4 text-emerald-500 shrink-0" />
+    },
+    {
       id: 'projector',
       name: 'Auditorium Projector Display',
       desc: 'Connect to HDMI / Stage Projector on dual-monitor or second computer',
       url: `${origin}/projector`,
-      icon: <Tv className="w-4 h-4 text-amber-500" />
+      icon: <Tv className="w-4 h-4 text-amber-500 shrink-0" />
     },
     {
       id: 'stage',
       name: 'Pastor Stage Confidence Monitor',
-      desc: 'Large prompter screen with countdown timer and stage alerts',
+      desc: 'Large prompter screen with live clock, countdown timer, and stage alerts',
       url: `${origin}/stage`,
-      icon: <Monitor className="w-4 h-4 text-sky-500" />
+      icon: <Monitor className="w-4 h-4 text-sky-500 shrink-0" />
     },
     {
       id: 'obs',
       name: 'OBS / vMix Broadcast Lower-Third',
       desc: '100% transparent browser source for live video streaming overlays',
       url: `${origin}/lower-third`,
-      icon: <Layers className="w-4 h-4 text-purple-500" />
+      icon: <Layers className="w-4 h-4 text-purple-500 shrink-0" />
     }
   ];
 
@@ -46,35 +62,46 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-xl bg-white dark:bg-[#0f1117] border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="h-14 px-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#12151e]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-500 flex items-center justify-center font-bold">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 select-none"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Network Cast and Displays Hub"
+    >
+      <div
+        className="w-full max-w-xl max-h-[90vh] bg-white dark:bg-[#0f1117] border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header (always visible) */}
+        <div className="shrink-0 min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-[#12151e]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/20 text-emerald-500 flex items-center justify-center font-bold">
               <Globe className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Network Cast & Displays Hub</h2>
-              <p className="text-[11px] text-slate-500">Live URLs for Church Projector, Stage Prompter & OBS</p>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">Network Cast & Displays Hub</h2>
+              <p className="text-[11px] text-slate-500 truncate">Live URLs for Switcher, Projector, Stage Prompter & OBS</p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:bg-slate-800 transition"
+            aria-label="Close Network Cast Hub"
+            className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 bg-slate-100 dark:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-4 text-xs">
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
           {/* LAN Connection Banner */}
-          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-              <div>
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-2.5 h-2.5 shrink-0 rounded-full bg-emerald-500 animate-ping" />
+              <div className="min-w-0">
                 <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
                   Wi-Fi & LAN Network Synchronized
                 </span>
@@ -83,7 +110,7 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
                 </span>
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold">
+            <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold">
               PORT 8080 SYNC
             </span>
           </div>
@@ -95,16 +122,17 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
                 key={link.id}
                 className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 space-y-2 hover:border-slate-300 dark:hover:border-slate-700 transition"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     {link.icon}
                     <span className="font-bold text-slate-900 dark:text-slate-100">{link.name}</span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
+                      type="button"
                       onClick={() => handleCopy(link.id, link.url)}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-semibold transition"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-semibold transition cursor-pointer"
                       title="Copy URL to clipboard"
                     >
                       {copiedKey === link.id ? (
@@ -121,8 +149,9 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => window.open(link.url, '_blank')}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold transition shadow-sm"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold transition shadow-sm cursor-pointer"
                       title="Launch display in new window"
                     >
                       <ExternalLink className="w-3 h-3" />
@@ -143,17 +172,19 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
           {/* Quick Tablet / Phone Connect Helper */}
           <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 flex items-center justify-between text-[11px]">
             <div className="flex items-center gap-2">
-              <QrCode className="w-4 h-4 text-amber-500" />
-              <span>To control or view from Pastor's iPad, ensure you enter your laptop's local IP (e.g. <code>http://192.168.x.x:5173</code>)</span>
+              <QrCode className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>To control or view from Pastor's iPad, enter your laptop's local IP (e.g. <code>http://192.168.x.x:5173</code>)</span>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="h-12 px-6 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end bg-slate-50 dark:bg-[#12151e]">
+        {/* Footer (always visible) */}
+        <div className="shrink-0 h-12 px-4 sm:px-6 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#12151e]">
+          <span className="text-[11px] text-slate-500">Press Esc or click outside to close</span>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs transition"
+            className="px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
           >
             Close
           </button>

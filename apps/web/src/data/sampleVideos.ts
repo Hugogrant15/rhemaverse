@@ -1,3 +1,5 @@
+import type { CoverFitMode, CoverTransform } from './sampleCovers';
+
 export interface VideoItem {
   id: string;
   title: string;
@@ -58,6 +60,8 @@ export interface LivePlaybackState {
   videoUrl: string | null;
   title: string;
   category?: 'promo' | 'announcement' | 'countdown' | 'motion_bg' | 'custom' | string;
+  fitMode?: CoverFitMode;
+  transform?: CoverTransform;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
