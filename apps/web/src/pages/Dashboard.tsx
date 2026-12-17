@@ -395,7 +395,7 @@ export const Dashboard: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 dark:bg-[#0a0c10] text-slate-800 dark:text-slate-100 font-sans relative transition-colors">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#f5f3ee] dark:bg-[#0a0c10] text-[#141926] dark:text-slate-100 font-sans relative transition-colors">
       {/* On-air video master clock + console sound (kept mounted across panel switches) */}
       <ProgramVideoPlayer state={state} updateState={updateState} onVideoEnded={onVideoEnded} />
       <AudioClipPlayer state={state} updateState={updateState} />
@@ -491,23 +491,23 @@ export const Dashboard: React.FC = () => {
       {showHotkeysModal && (
         // Fits any window: the header (with Close) stays put and the list scrolls; click outside or Esc closes it
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowHotkeysModal(false)}
           role="dialog"
           aria-label="Hotkeys"
         >
           <div
-            className="w-full max-w-3xl max-h-[calc(100vh-2rem)] flex flex-col bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+            className="w-full max-w-3xl max-h-[calc(100vh-2rem)] flex flex-col bg-[#fffdf9] dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3 shrink-0">
-              <div className="flex items-center gap-2 text-amber-400 font-bold">
+            <div className="flex items-center justify-between border-b border-stone-200 dark:border-slate-800 px-5 py-3 shrink-0 bg-[#fbfaf7] dark:bg-transparent">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold">
                 <Keyboard className="w-5 h-5" />
                 <span>Broadcast Studio Hotkeys</span>
               </div>
               <button
                 onClick={() => setShowHotkeysModal(false)}
-                className="text-slate-300 hover:text-white text-xs font-semibold px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700"
+                className="text-stone-700 dark:text-slate-300 hover:text-[#141926] dark:hover:text-white text-xs font-semibold px-2.5 py-1 rounded bg-stone-200/80 dark:bg-slate-800 hover:bg-stone-300/80 dark:hover:bg-slate-700 cursor-pointer"
                 title="Close (Esc)"
               >
                 ✕ Close
@@ -515,34 +515,34 @@ export const Dashboard: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs p-5 overflow-y-auto min-h-0">
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Push to Live / Go Live</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">Spacebar</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Push to Live / Go Live</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-amber-700 dark:text-amber-400 font-bold">Spacebar</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Emergency Blackout</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-rose-400 font-bold">Escape</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Emergency Blackout</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-rose-600 dark:text-rose-400 font-bold">Escape</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Clear Text (Leave background live)</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">C</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Clear Text (Leave background live)</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-amber-700 dark:text-amber-400 font-bold">C</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Cover Projector Screen (last flier)</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-emerald-400 font-bold">B</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Cover Projector Screen (last flier)</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-emerald-700 dark:text-emerald-400 font-bold">B</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Ribbon / Full-screen layout</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">L</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Ribbon / Full-screen layout</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-amber-700 dark:text-amber-400 font-bold">L</kbd>
               </div>
-              <div className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                <span className="text-slate-300">Next Verse / Previous Verse</span>
-                <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-sky-400 font-bold">→ / ←</kbd>
+              <div className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                <span className="text-[#2c3344] dark:text-slate-300">Next Verse / Previous Verse</span>
+                <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-sky-700 dark:text-sky-400 font-bold">→ / ←</kbd>
               </div>
               {Object.entries(TRANSLATION_HOTKEYS).map(([key, code]) => (
-                <div key={key} className="flex justify-between p-2 rounded bg-slate-800/60 items-center">
-                  <span className="text-slate-300">Switch to {code} ({getTranslation(code)?.name})</span>
-                  <kbd className="px-2 py-1 rounded bg-slate-950 font-mono text-amber-400 font-bold">{key}</kbd>
+                <div key={key} className="flex justify-between p-2 rounded-lg bg-[#f5f2ea] dark:bg-slate-800/60 border border-stone-200/70 dark:border-transparent items-center">
+                  <span className="text-[#2c3344] dark:text-slate-300">Switch to {code} ({getTranslation(code)?.name})</span>
+                  <kbd className="px-2 py-1 rounded bg-white dark:bg-slate-950 border border-stone-300/80 dark:border-slate-800 font-mono text-amber-700 dark:text-amber-400 font-bold">{key}</kbd>
                 </div>
               ))}
             </div>
@@ -574,7 +574,13 @@ export const Dashboard: React.FC = () => {
       />
 
       {/* Welcome / Launch Screen (first launch & per-session greeting) */}
-      {welcomeMode && <WelcomeScreen mode={welcomeMode} onEnter={handleDismissWelcome} />}
+      {welcomeMode && (
+        <WelcomeScreen
+          mode={welcomeMode}
+          onSelectTheme={(next) => updateState({ theme: next })}
+          onEnter={handleDismissWelcome}
+        />
+      )}
     </div>
   );
 };

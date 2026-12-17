@@ -70,15 +70,15 @@ const SERVICES = [
 
 type Menu = 'file' | 'service' | 'screens' | 'setup' | 'mic';
 
-const MENU = 'absolute top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 text-xs';
-const MENU_ITEM = 'w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer';
-const SECTION = 'px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400';
+const MENU = 'absolute top-full mt-1.5 bg-[#fffdf9] dark:bg-slate-900 border border-stone-200/90 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 text-xs';
+const MENU_ITEM = 'w-full text-left px-3 py-1.5 hover:bg-amber-500/10 dark:hover:bg-slate-800 text-[#262c3a] dark:text-slate-200 flex items-center gap-2 cursor-pointer transition-colors';
+const SECTION = 'px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-stone-400 dark:text-slate-400';
 const QUIET_BUTTON =
-  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer';
+  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold text-[#262c3a] dark:text-slate-200 hover:bg-amber-500/10 dark:hover:bg-slate-800 transition cursor-pointer';
 
 /** Two-option switch used in Setup */
 const Segmented: React.FC<{ options: Array<{ label: string; active: boolean; onClick: () => void; title?: string }> }> = ({ options }) => (
-  <div className="mx-3 my-1 flex rounded-md bg-slate-100 dark:bg-slate-800 p-0.5">
+  <div className="mx-3 my-1 flex rounded-md bg-[#efece4] dark:bg-slate-800 p-0.5 border border-stone-200/70 dark:border-transparent">
     {options.map((o) => (
       <button
         key={o.label}
@@ -86,7 +86,7 @@ const Segmented: React.FC<{ options: Array<{ label: string; active: boolean; onC
         onClick={o.onClick}
         title={o.title}
         className={`flex-1 px-2 py-1 rounded text-xs font-semibold transition cursor-pointer ${
-          o.active ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+          o.active ? 'bg-white dark:bg-slate-600 text-[#141926] dark:text-white shadow-sm ring-1 ring-stone-200/80 dark:ring-0' : 'text-[#525866] dark:text-slate-400 hover:text-[#141926] dark:hover:text-slate-200'
         }`}
       >
         {o.label}
@@ -183,7 +183,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       ref={headerRef}
-      className="h-12 bg-white dark:bg-[#0c0e12] border-b border-slate-200 dark:border-slate-800/90 px-3 flex items-center justify-between relative z-40 select-none transition-colors gap-3"
+      className="h-12 bg-[#fbfaf7] dark:bg-[#0c0e12] border-b border-stone-200/90 dark:border-slate-800/90 px-3 flex items-center justify-between relative z-40 select-none transition-colors gap-3"
     >
       {/* LEFT: brand, File, service */}
       <div className="flex items-center gap-1.5 shrink-0">
@@ -193,7 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
             alt="RhemaVerse"
             className="w-7 h-7 rounded-md object-contain shrink-0"
           />
-          <span className="hidden md:inline font-bold tracking-tight text-slate-900 dark:text-slate-100 text-sm">RhemaVerse</span>
+          <span className="hidden md:inline font-bold tracking-tight text-[#141926] dark:text-slate-100 text-sm">RhemaVerse</span>
         </div>
 
         <div className="relative">

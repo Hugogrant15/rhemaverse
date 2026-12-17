@@ -220,32 +220,32 @@ export const BibleLibraryPane: React.FC<BibleLibraryPaneProps> = ({ state, updat
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0c0e14] text-slate-900 dark:text-slate-100 select-none">
+    <div className="flex-1 flex flex-col overflow-hidden bg-[#f5f3ee] dark:bg-[#0c0e14] text-[#141926] dark:text-slate-100 select-none">
       {/* 1. Top Header & Fast Command Bar */}
-      <div className="p-3 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0f1118] space-y-2">
+      <div className="p-3 border-b border-stone-200/90 dark:border-slate-800/80 bg-[#fbfaf7] dark:bg-[#0f1118] space-y-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+            <div className="w-7 h-7 rounded-lg bg-amber-500/15 dark:bg-amber-500/20 border border-amber-600/30 dark:border-amber-500/40 text-amber-700 dark:text-amber-400 flex items-center justify-center font-bold">
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Manual Scripture Library</h2>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">Direct Bible lookup without microphone voice capture</p>
+              <h2 className="text-xs font-bold text-[#141926] dark:text-slate-100 uppercase tracking-wider">Manual Scripture Library</h2>
+              <p className="text-[10px] text-[#525866] dark:text-slate-400">Direct Bible lookup without microphone voice capture</p>
             </div>
           </div>
 
-          <span className="text-[10px] font-mono text-slate-500">66 Books · Genesis to Revelation</span>
+          <span className="text-[10px] font-mono text-stone-500 dark:text-slate-500">66 Books · Genesis to Revelation</span>
         </div>
 
         {/* Fast Command Input Bar */}
         <form onSubmit={handleFastSearchSubmit} className="relative">
-          <Search className="w-4 h-4 text-amber-600 dark:text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-amber-700 dark:text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Type reference ('2 cori 5 11', 'Rom 8:28') OR any phrase ('spirit of fear', 'by his stripes')..."
             value={fastSearchQuery}
             onChange={(e) => setFastSearchQuery(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/80 rounded-lg pl-9 pr-28 py-2 text-xs text-slate-900 dark:text-slate-100 font-semibold placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
+            className="w-full bg-white dark:bg-slate-900/90 border border-stone-300/90 dark:border-slate-700/80 rounded-lg pl-9 pr-28 py-2 text-xs text-[#141926] dark:text-slate-100 font-semibold placeholder-stone-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30"
           />
           {fastSearchQuery && (
             <button

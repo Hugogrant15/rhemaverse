@@ -588,11 +588,11 @@ export const AnnouncementsStudioPane: React.FC<AnnouncementsStudioPaneProps> = (
     Boolean(state.isOnAir && state.activeVerse?.isGiving && state.activeVerse?.givingAccount?.id === acc.id);
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-50 dark:bg-[#0c0e14] text-slate-900 dark:text-slate-100 select-none">
+    <div className="flex-1 flex overflow-hidden bg-[#f5f3ee] dark:bg-[#0c0e14] text-[#141926] dark:text-slate-100 select-none">
       {/* COLUMN 1: PLAYLIST DECK */}
-      <div className="w-[345px] shrink-0 border-r border-slate-200 dark:border-slate-800/80 flex flex-col bg-white dark:bg-[#0f1118]">
-        <div className="p-2.5 border-b border-slate-200 dark:border-slate-800/80 space-y-2">
-          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-900/90 p-0.5 border border-slate-200 dark:border-slate-800 gap-0.5">
+      <div className="w-[345px] shrink-0 border-r border-stone-200/90 dark:border-slate-800/80 flex flex-col bg-[#fbfaf7] dark:bg-[#0f1118]">
+        <div className="p-2.5 border-b border-stone-200/90 dark:border-slate-800/80 space-y-2">
+          <div className="flex rounded-lg bg-[#efece4] dark:bg-slate-900/90 p-0.5 border border-stone-200/90 dark:border-slate-800 gap-0.5">
             <button
               onClick={() => setDeckTab('announcements')}
               className={`flex-[1.35] py-1.5 px-1.5 rounded-md font-bold text-[10.5px] flex items-center justify-center gap-1 transition cursor-pointer ${

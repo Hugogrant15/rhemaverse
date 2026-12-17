@@ -113,16 +113,16 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
     sameVerse(state.activeVerse, v) && state.isOnAir ? 'On screen' : sameVerse(state.stagedVerse, v) ? 'In preview' : null;
 
   return (
-    <div className="flex-1 flex flex-col bg-white dark:bg-[#0f1117] border-r border-slate-300 dark:border-slate-800/80 overflow-hidden min-w-0">
+    <div className="flex-1 flex flex-col bg-[#fffdf9] dark:bg-[#0f1117] border-r border-stone-200/90 dark:border-slate-800/80 overflow-hidden min-w-0">
       {/* Header */}
-      <div className="h-11 px-4 border-b border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 select-none shrink-0">
-        <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sermon</h1>
+      <div className="h-11 px-4 border-b border-stone-200/90 dark:border-slate-800 flex items-center justify-between gap-2 select-none shrink-0 bg-[#fbfaf7] dark:bg-transparent">
+        <h1 className="text-sm font-semibold text-[#141926] dark:text-slate-100">Sermon</h1>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowHistory(!showHistory)}
             className={`flex items-center gap-1.5 text-xs font-semibold transition px-2.5 py-1 rounded-md cursor-pointer ${
-              showHistory ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              showHistory ? 'bg-[#141926] text-white dark:bg-slate-200 dark:text-slate-900' : 'text-[#525866] dark:text-slate-300 hover:bg-amber-500/10 dark:hover:bg-slate-800'
             }`}
             title="Everything heard so far (the words being spoken show above Preview)"
           >
@@ -136,7 +136,7 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
               setShowManualBackup(false);
             }}
             className={`flex items-center gap-1.5 text-xs font-semibold transition px-2.5 py-1 rounded-md cursor-pointer ${
-              showTopicExplorer ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              showTopicExplorer ? 'bg-[#141926] text-white dark:bg-slate-200 dark:text-slate-900' : 'text-[#525866] dark:text-slate-300 hover:bg-amber-500/10 dark:hover:bg-slate-800'
             }`}
             title="Browse sermon topics and their key verses"
           >
@@ -150,7 +150,7 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
               setShowTopicExplorer(false);
             }}
             className={`flex items-center gap-1.5 text-xs font-semibold transition px-2.5 py-1 rounded-md cursor-pointer ${
-              showManualBackup ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              showManualBackup ? 'bg-[#141926] text-white dark:bg-slate-200 dark:text-slate-900' : 'text-[#525866] dark:text-slate-300 hover:bg-amber-500/10 dark:hover:bg-slate-800'
             }`}
             title="Open manual scripture selector (backup override only)"
           >
@@ -162,7 +162,7 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
 
       {/* Transcript (on demand) */}
       {showHistory && (
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#0d0f14] shrink-0">
+        <div className="px-4 py-3 border-b border-stone-200/90 dark:border-slate-800/80 bg-[#f6f3eb] dark:bg-[#0d0f14] shrink-0">
           <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
             {liveSegments.length === 0 ? (
               <p className="text-xs text-slate-500 py-1">Nothing heard yet. Press Start Mic; the words being spoken show above Preview.</p>
@@ -232,7 +232,7 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Type a reference and press Enter (e.g. Josh 24:15, Rom 8:28 NKJV)"
-              className="w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md pl-8 pr-2 py-1.5 text-xs text-slate-900 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-amber-500/60"
+              className="w-full bg-[#f5f2ea] dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-md pl-8 pr-2 py-1.5 text-xs text-[#141926] dark:text-slate-200 placeholder-stone-400 dark:placeholder-slate-400 focus:outline-none focus:border-amber-500/60"
             />
           </form>
           <ManualScriptureDropdownBar state={state} updateState={updateState} onShowToast={onShowToast} isCompact={true} />
@@ -242,10 +242,10 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
       {/* Heard this service */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
         {state.detectedTopic && (
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+          <div className="p-3 rounded-lg bg-[#f6f3eb] dark:bg-slate-900/70 border border-amber-600/20 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#141926] dark:text-slate-100">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-500" />
                 Topic: {state.detectedTopic.topic}
               </span>
               <button type="button" onClick={() => updateState({ detectedTopic: null })} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-0.5 cursor-pointer" title="Dismiss">
@@ -286,10 +286,10 @@ export const EnginePane: React.FC<EnginePaneProps> = ({
         ) : (
           <>
             {/* Newest: large, one action */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/70">
+            <div className="p-4 rounded-xl bg-[#f7f4ec] dark:bg-slate-900/80 border border-amber-600/25 dark:border-slate-700/70 shadow-sm dark:shadow-none">
               <div className="flex items-baseline justify-between gap-2 mb-2">
-                <span className="text-base font-bold text-slate-900 dark:text-slate-50">
-                  {top.book} {top.chapter}:{top.verse} <span className="text-xs font-semibold text-slate-500 ml-1">{top.translation}</span>
+                <span className="text-base font-bold text-[#141926] dark:text-slate-50">
+                  {top.book} {top.chapter}:{top.verse} <span className="text-xs font-semibold text-amber-700 dark:text-slate-500 ml-1">{top.translation}</span>
                 </span>
                 <span className="text-[11px] text-slate-500 shrink-0">
                   {statusOf(top) ?? ((top.confidence ?? 100) < 90 ? `Possible match (${top.confidence}%)` : '')}

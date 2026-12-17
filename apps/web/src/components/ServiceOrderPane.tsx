@@ -160,10 +160,10 @@ export const ServiceOrderPane: React.FC<ServiceOrderPaneProps> = ({
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-white dark:bg-[#0c0e14] select-none text-slate-800 dark:text-slate-100">
+    <div className="flex-1 flex overflow-hidden bg-[#f5f3ee] dark:bg-[#0c0e14] select-none text-[#141926] dark:text-slate-100">
       {/* Column 1: Run of Show Checklist List */}
-      <div className="w-96 border-r border-slate-300 dark:border-slate-800 flex flex-col bg-slate-50/70 dark:bg-[#090b10] shrink-0">
-        <div className="h-14 px-4 border-b border-slate-300 dark:border-slate-800 flex items-center justify-between">
+      <div className="w-96 border-r border-stone-200/90 dark:border-slate-800 flex flex-col bg-[#fbfaf7] dark:bg-[#090b10] shrink-0">
+        <div className="h-14 px-4 border-b border-stone-200/90 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold">
               <ListOrdered className="w-4 h-4" />

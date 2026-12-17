@@ -17,6 +17,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #3b4458;
 }
+html.light ::-webkit-scrollbar-track {
+  background: #eeebe4;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #cfc7b8;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #b5ab98;
+}
 
 @layer utilities {
   .text-shadow-lg {

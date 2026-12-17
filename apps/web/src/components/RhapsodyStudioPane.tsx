@@ -185,12 +185,12 @@ export const RhapsodyStudioPane: React.FC = () => {
   const today = todayIso();
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 select-none min-w-0">
+    <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-[#f5f3ee] dark:bg-slate-900 text-[#141926] dark:text-slate-100 select-none min-w-0">
       {/* Devotionals, newest first */}
-      <div className="w-full md:w-64 lg:w-72 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-col shrink-0 min-w-0 max-h-48 md:max-h-full">
-        <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+      <div className="w-full md:w-64 lg:w-72 border-r border-stone-200/90 dark:border-slate-800 bg-[#fbfaf7] dark:bg-slate-950 flex flex-col shrink-0 min-w-0 max-h-48 md:max-h-full">
+        <div className="p-3 border-b border-stone-200/90 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white truncate">Rhapsody of Realities</h2>
+            <h2 className="text-xs font-black uppercase tracking-wider text-[#141926] dark:text-white truncate">Rhapsody of Realities</h2>
             <button
               onClick={() => setEditor({ article: null })}
               className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shadow shrink-0 cursor-pointer"
@@ -221,7 +221,7 @@ export const RhapsodyStudioPane: React.FC = () => {
                 key={a.id}
                 type="button"
                 onClick={() => setSelectedArticleId(a.id)}
-                className={`w-full p-2.5 rounded-lg text-left transition border cursor-pointer ${selected ? 'bg-amber-50 dark:bg-slate-800/90 border-amber-500/60 dark:border-amber-500/50' : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-900'}`}
+                className={`w-full p-2.5 rounded-lg text-left transition border cursor-pointer ${selected ? 'bg-amber-500/15 dark:bg-slate-800/90 border-amber-600/45 dark:border-amber-500/50' : 'border-transparent hover:bg-[#efece4] dark:hover:bg-slate-900'}`}
               >
                 <span className="flex items-center justify-between gap-2 text-[10px] font-bold">
                   <span className="text-amber-700 dark:text-amber-400 truncate">{a.displayDate}</span>

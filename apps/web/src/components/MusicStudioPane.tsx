@@ -315,11 +315,11 @@ export const MusicStudioPane: React.FC<MusicStudioPaneProps> = ({ state, updateS
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-50 dark:bg-[#0f1117] text-slate-900 dark:text-slate-100 relative">
+    <div className="flex-1 flex overflow-hidden bg-[#f5f3ee] dark:bg-[#0f1117] text-[#141926] dark:text-slate-100 relative">
       {/* Column 1: the library */}
-      <aside className="w-80 border-r border-slate-200 dark:border-slate-800/80 flex flex-col bg-white dark:bg-[#0d0f14]/80 shrink-0" aria-label="Song library">
-        <div className="h-10 px-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold">
+      <aside className="w-80 border-r border-stone-200/90 dark:border-slate-800/80 flex flex-col bg-[#fbfaf7] dark:bg-[#0d0f14]/80 shrink-0" aria-label="Song library">
+        <div className="h-10 px-3 border-b border-stone-200/90 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold">
             <Music className="w-4 h-4" />
             <span className="uppercase tracking-wider text-[11px]">Songs</span>
             {songs && <span className="text-[10px] font-semibold text-slate-500">{library.length.toLocaleString()}</span>}

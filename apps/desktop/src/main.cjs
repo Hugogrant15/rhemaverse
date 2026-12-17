@@ -125,7 +125,7 @@ function createMainWindow() {
     minHeight: 680,
     title: 'RhemaVerse — Real-Time Voice Scripture Studio',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    backgroundColor: '#0a0c10',
+    backgroundColor: '#f6f2e8',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

@@ -105,12 +105,12 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
     v.isSong ? v.book : v.isAnnouncement ? v.announcement?.title ?? 'Announcement' : v.isTimer ? 'Countdown timer' : v.isGiving ? (v.givingAccount ? givingTitle(v.givingAccount) : '') || 'Giving' : v.isPledgeTracker ? 'Target giving' : `${v.book} ${v.chapter}:${v.verse} ${v.translation}`;
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-100 dark:bg-[#0b0d13] select-none h-full overflow-y-auto overflow-x-hidden transition-colors">
+    <div className="flex-1 flex flex-col bg-[#f5f3ee] dark:bg-[#0b0d13] select-none h-full overflow-y-auto overflow-x-hidden transition-colors">
       {/* ---------- PREVIEW ---------- */}
-      <section className="p-3 border-b border-slate-300 dark:border-slate-800/80 shrink-0" aria-label="Preview">
+      <section className="p-3 border-b border-stone-200/90 dark:border-slate-800/80 shrink-0" aria-label="Preview">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Preview</h2>
-          <span className="text-[11px] text-slate-500">{isAutoLive ? 'Auto-live' : 'Supervised'}</span>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#525866] dark:text-slate-400">Preview</h2>
+          <span className="text-[11px] text-stone-500 dark:text-slate-500">{isAutoLive ? 'Auto-live' : 'Supervised'}</span>
         </div>
 
         {isListening && (
@@ -130,7 +130,7 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
               {stagedVerse ? (
                 <ScreenMonitor state={stagedVerse.goLiveAs ? { ...state, displayMode: stagedVerse.goLiveAs } : state} verse={stagedVerse} />
               ) : (
-                <div className="w-full aspect-video rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center p-4 text-center text-xs text-slate-500">
+                <div className="w-full aspect-video rounded-lg border border-dashed border-stone-300 dark:border-slate-700 bg-[#fffdf9]/70 dark:bg-transparent flex items-center justify-center p-4 text-center text-xs text-stone-500 dark:text-slate-500">
                   Nothing waiting. Choose a verse and it appears here before it goes on screen.
                 </div>
               )}
@@ -140,7 +140,7 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
                 type="button"
                 onClick={goLive}
                 disabled={!stagedVerse}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-600 disabled:cursor-not-allowed"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition cursor-pointer disabled:bg-[#e8e3d7] disabled:text-stone-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-600 disabled:cursor-not-allowed"
                 title="Put the preview on the screens (Space)"
               >
                 <Play className="w-4 h-4 fill-current" />
@@ -165,7 +165,7 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
       {/* ---------- PROGRAM ---------- */}
       <section className="p-3 flex-1 flex flex-col gap-2" aria-label="Program">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Program</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#525866] dark:text-slate-400">Program</h2>
           <span className={`flex items-center gap-1.5 text-[11px] font-semibold ${programStatus.tone}`}>
             {programStatus.text === 'On screen' && <span className="w-2 h-2 rounded-full bg-rose-500" />}
             {programStatus.text}
@@ -234,10 +234,10 @@ export const LiveOutputPane: React.FC<LiveOutputPaneProps> = ({ state, updateSta
                 aria-busy={pendingTranslation === code}
                 className={`px-2 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                   pendingTranslation === code
-                    ? 'bg-amber-500/25 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500 animate-pulse'
+                    ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500 animate-pulse'
                     : activeVerse.translation === code
-                    ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
+                    ? 'bg-[#141926] text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'bg-[#ebe6da] dark:bg-slate-800 text-[#262c3a] dark:text-slate-300 hover:bg-[#e1dacb] dark:hover:bg-slate-700'
                 }`}
                 title={pendingTranslation === code ? `Loading ${code}…` : `${getTranslation(code)?.name ?? code}`}
               >

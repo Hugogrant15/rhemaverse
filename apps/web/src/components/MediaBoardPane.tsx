@@ -396,9 +396,9 @@ export const MediaBoardPane: React.FC = () => {
   ];
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 min-w-0 select-none">
+    <div className="flex-1 flex flex-col overflow-hidden bg-[#f5f3ee] dark:bg-slate-900 text-[#141926] dark:text-slate-100 min-w-0 select-none">
       {/* Header */}
-      <div className="h-11 px-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-transparent flex items-center justify-between gap-3 shrink-0">
+      <div className="h-11 px-4 border-b border-stone-200/90 dark:border-slate-800 bg-[#fbfaf7] dark:bg-transparent flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <h1 className="text-sm font-semibold">Media</h1>
           <span className={`text-[11px] ${serverOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>

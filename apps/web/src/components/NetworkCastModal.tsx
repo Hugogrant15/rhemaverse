@@ -70,18 +70,18 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
       aria-label="Network Cast and Displays Hub"
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] bg-white dark:bg-[#0f1117] border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-xl max-h-[90vh] bg-[#fffdf9] dark:bg-[#0f1117] border border-stone-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header (always visible) */}
-        <div className="shrink-0 min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-[#12151e]">
+        <div className="shrink-0 min-h-14 px-4 sm:px-6 py-2.5 border-b border-stone-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-[#fbfaf7] dark:bg-[#12151e]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/20 text-emerald-500 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-500 flex items-center justify-center font-bold">
               <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">Network Cast & Displays Hub</h2>
-              <p className="text-[11px] text-slate-500 truncate">Live URLs for Switcher, Projector, Stage Prompter & OBS</p>
+              <h2 className="text-sm font-bold text-[#141926] dark:text-slate-100 truncate">Network Cast & Displays Hub</h2>
+              <p className="text-[11px] text-[#525866] dark:text-slate-500 truncate">Live URLs for Switcher, Projector, Stage Prompter & OBS</p>
             </div>
           </div>
 
@@ -89,7 +89,7 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
             type="button"
             onClick={onClose}
             aria-label="Close Network Cast Hub"
-            className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 bg-slate-100 dark:bg-slate-800 transition cursor-pointer"
+            className="shrink-0 p-1.5 rounded-lg text-stone-400 hover:text-[#141926] dark:hover:text-white hover:bg-[#efece4] dark:hover:bg-slate-700 bg-[#f5f2ea] dark:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -179,12 +179,12 @@ export const NetworkCastModal: React.FC<NetworkCastModalProps> = ({ isOpen, onCl
         </div>
 
         {/* Footer (always visible) */}
-        <div className="shrink-0 h-12 px-4 sm:px-6 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#12151e]">
-          <span className="text-[11px] text-slate-500">Press Esc or click outside to close</span>
+        <div className="shrink-0 h-12 px-4 sm:px-6 border-t border-stone-200 dark:border-slate-800 flex items-center justify-between bg-[#fbfaf7] dark:bg-[#12151e]">
+          <span className="text-[11px] text-[#525866] dark:text-slate-500">Press Esc or click outside to close</span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-[#efece4] dark:bg-slate-800 hover:bg-[#e5dfd2] dark:hover:bg-slate-700 text-[#141926] dark:text-slate-200 font-bold text-xs transition cursor-pointer"
           >
             Close
           </button>

@@ -69,35 +69,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-2xl bg-white dark:bg-[#0f1117] border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-2xl bg-[#fffdf9] dark:bg-[#0f1117] border border-stone-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
-        <div className="h-14 px-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-[#12151e] shrink-0">
+        <div className="h-14 px-6 border-b border-stone-200 dark:border-slate-800 flex items-center justify-between bg-[#fbfaf7] dark:bg-[#12151e] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-500 flex items-center justify-center font-bold">
               <Settings className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Studio & Hardware Settings</h2>
-              <p className="text-[11px] text-slate-500">Configure Audio Capture, Display Scaling & Network Sync</p>
+              <h2 className="text-sm font-bold text-[#141926] dark:text-slate-100">Studio & Hardware Settings</h2>
+              <p className="text-[11px] text-[#525866] dark:text-slate-500">Configure Audio Capture, Display Scaling & Network Sync</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition"
+            className="p-1.5 rounded-lg text-stone-400 hover:text-[#141926] dark:hover:text-white hover:bg-[#efece4] dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center gap-2 px-6 pt-3 border-b border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-transparent shrink-0">
+        <div className="flex items-center gap-2 px-6 pt-3 border-b border-stone-200 dark:border-slate-800 bg-[#f5f2ea]/70 dark:bg-transparent shrink-0">
           <button
             onClick={() => setActiveTab('audio')}
-            className={`pb-2.5 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 transition ${
+            className={`pb-2.5 px-3 text-xs font-bold border-b-2 flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'audio'
-                ? 'border-amber-500 text-amber-600 dark:text-amber-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+                ? 'border-amber-600 dark:border-amber-500 text-amber-700 dark:text-amber-400'
+                : 'border-transparent text-[#525866] hover:text-[#141926] dark:hover:text-slate-300'
             }`}
           >
             <Mic className="w-3.5 h-3.5" />
@@ -328,7 +328,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="h-12 px-6 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end bg-slate-50 dark:bg-[#12151e] shrink-0">
+        <div className="h-12 px-6 border-t border-stone-200 dark:border-slate-800 flex items-center justify-end bg-[#fbfaf7] dark:bg-[#12151e] shrink-0">
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow"

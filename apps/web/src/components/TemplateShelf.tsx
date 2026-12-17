@@ -179,12 +179,12 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
 
   return (
     <div
-      className={`bg-slate-100 dark:bg-[#0a0c10] border-t border-slate-300 dark:border-slate-800/80 flex flex-col select-none transition-all duration-300 shrink-0 ${
+      className={`bg-[#fbfaf7] dark:bg-[#0a0c10] border-t border-stone-200/90 dark:border-slate-800/80 flex flex-col select-none transition-all duration-300 shrink-0 ${
         isCollapsed ? 'h-9' : 'h-44'
       }`}
     >
       {/* Shelf Tab Bar */}
-      <div className="h-9 px-4 border-b border-slate-300 dark:border-slate-800/80 flex items-center justify-between text-xs shrink-0 bg-slate-200/60 dark:bg-transparent">
+      <div className="h-9 px-4 border-b border-stone-200/90 dark:border-slate-800/80 flex items-center justify-between text-xs shrink-0 bg-[#f3f0e8] dark:bg-transparent">
         <div className="flex items-center gap-2">
           {CORE_TABS.map((tab) => {
             const isActive = activeTab === tab;
@@ -194,8 +194,8 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
                 onClick={() => showTab(isActive && !isCollapsed ? null : tab)}
                 className={`px-3 py-1.5 text-xs whitespace-nowrap transition border-b-2 font-semibold flex items-center gap-1.5 cursor-pointer ${
                   isActive && !isCollapsed
-                    ? 'border-slate-700 dark:border-slate-300 text-slate-900 dark:text-slate-100'
-                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'border-amber-600 dark:border-slate-300 text-amber-800 dark:text-slate-100'
+                    : 'border-transparent text-[#525866] dark:text-slate-400 hover:text-[#141926] dark:hover:text-slate-200'
                 }`}
               >
                 {tab === 'Target Giving' && <Target className="w-3.5 h-3.5" />}
@@ -225,7 +225,7 @@ export const TemplateShelf: React.FC<TemplateShelfProps> = ({ state, updateState
 
         <button
           onClick={() => showTab(isCollapsed ? activeTab : null)}
-          className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 px-2 py-1 rounded transition cursor-pointer"
+          className="flex items-center gap-1 text-xs font-semibold text-[#525866] dark:text-slate-400 hover:text-[#141926] dark:hover:text-slate-200 px-2 py-1 rounded transition cursor-pointer"
           title={isCollapsed ? 'Open the service tools' : 'Close the service tools'}
         >
           {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
