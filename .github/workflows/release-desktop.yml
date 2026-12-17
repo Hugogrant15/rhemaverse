@@ -32,8 +32,30 @@ jobs:
           npm run test
           npm run build
 
-      - name: Package & Publish GitHub Release
+      - name: Package Windows Installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist --workspace=apps/desktop
+
+      - name: Publish Single GitHub Release
+        shell: pwsh
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist:publish --workspace=apps/desktop
+        run: |
+          $pkg = Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json
+          $ver = $pkg.version
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$ver" }
+          $files = @(
+            "apps/desktop/release/latest.yml",
+            "apps/desktop/release/RhemaVerse-Setup-$ver.exe",
+            "apps/desktop/release/RhemaVerse-Setup-$ver.exe.blockmap"
+          )
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "Missing release artifact: $f" }
+          }
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "RhemaVerse $tag" --generate-notes --latest
+          }
