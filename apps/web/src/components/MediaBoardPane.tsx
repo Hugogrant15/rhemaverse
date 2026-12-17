@@ -426,7 +426,7 @@ export const MediaBoardPane: React.FC = () => {
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {/* Preview monitor + transition bar + what's on air */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_260px] gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_250px] xl:grid-cols-[minmax(0,1fr)_260px] gap-4">
           <section aria-label="Media preview" className="space-y-2 min-w-0">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">Preview (next)</h2>

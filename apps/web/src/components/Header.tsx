@@ -404,13 +404,13 @@ export const Header: React.FC<HeaderProps> = ({
         )}
         <button onClick={() => onOpenHotkeys?.()} className={QUIET_BUTTON} title="Keyboard shortcuts: Space, Esc, C, B, L, ← →, 1–9">
           <Keyboard className="w-4 h-4" />
-          <span className="hidden xl:inline">Hotkeys</span>
+          <span className="hidden lg:inline">Hotkeys</span>
         </button>
 
         <div className="relative">
           <button onClick={() => toggle('screens')} className={QUIET_BUTTON} title="Open an output window">
             <MonitorUp className="w-4 h-4" />
-            <span className="hidden xl:inline">Screens</span>
+            <span className="hidden lg:inline">Screens</span>
             <ChevronDown className="w-3 h-3 opacity-60" />
           </button>
           {openMenu === 'screens' && (
@@ -444,7 +444,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="relative">
           <button onClick={() => toggle('setup')} className={QUIET_BUTTON} title="Service setup: approval, camera, speech, theme">
             <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden xl:inline">Setup</span>
+            <span className="hidden lg:inline">Setup</span>
             <ChevronDown className="w-3 h-3 opacity-60" />
           </button>
           {openMenu === 'setup' && (

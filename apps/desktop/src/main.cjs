@@ -140,6 +140,7 @@ function createMainWindow() {
     }
   });
   win.setMenuBarVisibility(false);
+  win.maximize();
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     try {
