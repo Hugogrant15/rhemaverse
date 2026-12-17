@@ -1,30 +1,28 @@
 # RhemaVerse Church Installation & Handover Guide
 
-_Last updated: 2026-12-17 — Standalone Windows Desktop App (`RhemaVerse-Setup-1.0.1.exe`) with Automatic Updates_
+_Last updated: 2026-12-17 — Standalone Windows Desktop App (`RhemaVerse-Setup-1.0.2.exe`) with Unified `.zip` Backup & Automatic Updates_
 
 ---
 
 ## What You Need on a USB Flash Drive
 
-1. **The Installer:** `apps/desktop/release/RhemaVerse-Setup-1.0.1.exe`
-2. **Your Church Data Backup File:** `rhemaverse-church-backup-YYYY-MM-DD.json` *(exported from your laptop)*
-3. **Your Media Folder (optional, if you already uploaded videos/fliers/audio):** copy `apps/server/media/`
-4. **Your Deepgram API Key** *(copied from [console.deepgram.com](https://console.deepgram.com) — never save inside git)*
+1. **The Installer:** `apps/desktop/release/RhemaVerse-Setup-1.0.2.exe` *(or download latest from GitHub Releases)*
+2. **One Unified Church Backup File:** `rhemaverse-full-backup-YYYY-MM-DD.zip` *(contains ALL songs, announcements, prayers, offering accounts, Rhapsody, settings, **AND all uploaded videos, fliers & audio**)*
+3. **Your Deepgram API Key** *(copied from [console.deepgram.com](https://console.deepgram.com) — never saved inside backups or git)*
 
 ---
 
 ## Step 1: Export Everything From Your Current Laptop (30 seconds)
 
-1. Open RhemaVerse on your laptop (where your songs, announcements, prayers, offering accounts, and Rhapsody devotionals live).
+1. Open RhemaVerse on your laptop (where your songs, announcements, prayers, offering accounts, Rhapsody devotionals, and uploaded videos/fliers live).
 2. Click **`File` → `Export full church backup…`**.
-3. Copy the downloaded `rhemaverse-church-backup-YYYY-MM-DD.json` file onto your USB flash drive.
-4. Also copy the folder `c:\Users\Hp\Desktop\rhemaverse\apps\server\media\` onto the USB flash drive so your videos, fliers, and audio clips come with you.
+3. Save the single **`rhemaverse-full-backup-YYYY-MM-DD.zip`** file onto your USB flash drive. *(It bundles both your studio data and every video, flier image, and audio file automatically!)*
 
 ---
 
 ## Step 2: Install RhemaVerse on the Church Laptop (2 minutes)
 
-1. Double-click **`RhemaVerse-Setup-1.0.1.exe`** on the church laptop.
+1. Double-click **`RhemaVerse-Setup-1.0.2.exe`** on the church laptop.
    - If Windows SmartScreen shows *"Windows protected your PC"* on first install, click **`More info` → `Run anyway`**.
 2. Click through the installer (`Next` → `Install` → `Finish`).
    - No Node.js, no Python, no VS Code, and no terminal commands are required on the church laptop.
@@ -33,15 +31,12 @@ _Last updated: 2026-12-17 — Standalone Windows Desktop App (`RhemaVerse-Setup-
 
 ---
 
-## Step 3: Restore Your Church Data & Media
+## Step 3: Restore Everything in 1 Click (Lyrics + Decks + Videos)
 
 1. Inside RhemaVerse on the church laptop, click **`File` → `Restore church backup…`**.
-2. Pick `rhemaverse-church-backup-YYYY-MM-DD.json` from your USB drive → confirm **Restore & Reload**.
-   - All your **Songs, Announcements, Opening Prayers, Offering Accounts, Rhapsody articles, and Video/Image Framing** appear immediately.
-3. To transfer your **Videos, Images & Audio clips**:
-   - Right-click the **RhemaVerse** icon in the Windows System Tray (bottom-right near the clock) → click **`Open Media Folder`**.
-   - Paste the `files/` folder and `library.json` from your USB `media/` folder into that folder (`%APPDATA%\RhemaVerse\media`).
-   - *(Tip: keeping media in `%APPDATA%\RhemaVerse\media` means installing future RhemaVerse updates will **never** overwrite your church's media.)*
+2. Pick your **`rhemaverse-full-backup-YYYY-MM-DD.zip`** file from your USB drive → confirm **Restore & Reload**.
+   - All your **Songs, Announcements, Opening Prayers, Offering Accounts, Rhapsody articles, Video/Image Framing, AND all Videos, Fliers & Audio** restore automatically in one step!
+3. *(Optional)* To back up or restore **only Media** later, use the **`Back up`** / **`Restore`** buttons in the top-right bar of the **Media** tab, or click **`File` → `Open media folder`** to view `%APPDATA%\@rhemaverse\desktop\media` directly.
 
 ---
 

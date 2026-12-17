@@ -5,6 +5,8 @@ import {
   Music,
   Radio,
   Upload,
+  Download,
+  FolderUp,
   Trash2,
   MoreHorizontal,
   Repeat,
@@ -31,6 +33,7 @@ import { subscribeToClock } from '../services/videoSync';
 import { AudioClockSnapshot, subscribeAudioClock } from './AudioClipPlayer';
 import { getLiveFeed, subscribeLiveFeed } from '../services/liveFeed';
 import { confirmMediaDelete, showErrorAlert, showSuccessToast } from '../utils/alerts';
+import { exportMediaOnlyBackup, restoreBackupArchive } from '../utils/churchBackup';
 import { CameraLiveLayer } from './CameraLiveLayer';
 import { LiveFeedPanel } from './LiveFeedPanel';
 import { CoverLayer } from './CoverLayer';
@@ -259,7 +262,34 @@ export const MediaBoardPane: React.FC = () => {
   const [openSettings, setOpenSettings] = useState<string | null>(null);
   const [editingImage, setEditingImage] = useState<BoardItem | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mediaRestoreRef = useRef<HTMLInputElement>(null);
+
+  const handleMediaBackup = async () => {
+    setBackingUp(true);
+    try {
+      await exportMediaOnlyBackup();
+      showSuccessToast('Media backup (.zip) downloaded!');
+    } catch (err) {
+      showErrorAlert('Media backup failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const handleMediaRestoreFile = async (file: File) => {
+    try {
+      const res = await restoreBackupArchive(file);
+      if (res.hadChurchData) {
+        showSuccessToast(`Restored ${res.mediaCount} media file(s) & ${res.songCount} song(s)!`);
+      } else {
+        showSuccessToast(`Restored ${res.mediaCount} media file(s)!`);
+      }
+    } catch (err) {
+      showErrorAlert('Media restore failed', err instanceof Error ? err.message : String(err));
+    }
+  };
   const transition = state.transition ?? DEFAULT_TRANSITION;
   const preview = state.mediaPreview ?? null;
   const playlist: PlaylistState = state.playlist ?? DEFAULT_PLAYLIST;
@@ -418,6 +448,37 @@ export const MediaBoardPane: React.FC = () => {
             </>
           )}
           <input ref={fileRef} type="file" multiple accept="video/*,image/*,audio/*" className="hidden" onChange={(e) => void onFiles(e.target.files)} />
+          <input
+            ref={mediaRestoreRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void handleMediaRestoreFile(f);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => void handleMediaBackup()}
+            disabled={!serverOnline || backingUp}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-stone-200/80 hover:bg-stone-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-[#141926] dark:text-slate-200 text-xs font-semibold cursor-pointer"
+            title="Download all uploaded videos, fliers & audio as one .zip file"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{backingUp ? 'Zipping…' : 'Back up'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => mediaRestoreRef.current?.click()}
+            disabled={!serverOnline}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-stone-200/80 hover:bg-stone-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-[#141926] dark:text-slate-200 text-xs font-semibold cursor-pointer"
+            title="Restore videos, fliers & audio from a .zip backup"
+          >
+            <FolderUp className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Restore</span>
+          </button>
           <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer" title="Videos, fliers and audio (MP3) — several at once">
             <Upload className="w-3.5 h-3.5" /> Upload
           </button>

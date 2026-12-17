@@ -5,7 +5,11 @@ export type ServerMediaKind = MediaKind | 'audio';
 
 // The media server is apps/server on the media PC. Every screen loads the web app from that PC,
 // so the page's own hostname reaches it from the projector, a second laptop or a TV alike.
-const SERVER_ORIGIN = `${window.location.protocol}//${window.location.hostname || 'localhost'}:8080`;
+const SERVER_ORIGIN =
+  typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname || 'localhost'}:8080`
+    : 'http://localhost:8080';
+export const MEDIA_SERVER_ORIGIN = SERVER_ORIGIN;
 
 export interface ServerMediaRecord {
   id: string;
@@ -101,16 +105,34 @@ export function notifyLibraryChanged(kind: ServerMediaKind): void {
     channel.postMessage({ kind });
     channel.close();
   } catch {}
+  try {
+    window.dispatchEvent(new CustomEvent('rhemaverse-media-changed', { detail: kind }));
+  } catch {}
 }
 
 export function subscribeToLibraryChanges(onChange: (kind: ServerMediaKind) => void): () => void {
+  let channel: BroadcastChannel | null = null;
   try {
-    const channel = new BroadcastChannel(LIBRARY_CHANNEL);
+    channel = new BroadcastChannel(LIBRARY_CHANNEL);
     channel.onmessage = (e: MessageEvent<{ kind: ServerMediaKind }>) => onChange(e.data.kind);
-    return () => channel.close();
   } catch {
-    return () => {};
+    channel = null;
   }
+  const onLocal = (e: Event) => {
+    const kind = (e as CustomEvent<ServerMediaKind>).detail;
+    if (kind) onChange(kind);
+  };
+  try {
+    window.addEventListener('rhemaverse-media-changed', onLocal);
+  } catch {}
+  return () => {
+    try {
+      channel?.close();
+    } catch {}
+    try {
+      window.removeEventListener('rhemaverse-media-changed', onLocal);
+    } catch {}
+  };
 }
 
 export async function deleteServerMedia(id: string): Promise<void> {

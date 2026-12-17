@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('rhemaverseDesktop', {
   getUpdateState: () => ipcRenderer.invoke('rv-get-update-state'),
   checkForUpdates: () => ipcRenderer.invoke('rv-check-updates'),
   installUpdate: () => ipcRenderer.invoke('rv-install-update'),
+  openMediaFolder: () => ipcRenderer.invoke('rv-open-media-folder'),
+  quitApp: () => ipcRenderer.invoke('rv-quit-app'),
   onUpdateState: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, state) => callback(state);

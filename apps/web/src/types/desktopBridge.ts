@@ -23,6 +23,8 @@ export interface RhemaVerseDesktopBridge {
   getUpdateState: () => Promise<DesktopUpdateState>;
   checkForUpdates: () => Promise<DesktopUpdateState>;
   installUpdate: () => Promise<void>;
+  openMediaFolder?: () => Promise<string>;
+  quitApp?: () => Promise<void>;
   onUpdateState: (callback: (state: DesktopUpdateState) => void) => () => void;
 }
 

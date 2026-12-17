@@ -21,6 +21,7 @@ export const FILES_DIR = path.join(MEDIA_DIR, 'files');
 const LIBRARY_FILE = path.join(MEDIA_DIR, 'library.json');
 
 let records: MediaRecord[] | null = null;
+let lastLoadedMtimeMs: number | null = null;
 // Serialises catalogue writes so two quick uploads can't interleave and drop an entry
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -29,16 +30,21 @@ export async function ensureMediaDirs(): Promise<void> {
 }
 
 async function load(): Promise<MediaRecord[]> {
-  if (records) return records;
   try {
+    const stat = await fs.stat(LIBRARY_FILE);
+    if (records !== null && stat.mtimeMs === lastLoadedMtimeMs) {
+      return records;
+    }
     const raw = await fs.readFile(LIBRARY_FILE, 'utf8');
     const parsed: unknown = JSON.parse(raw);
     records = Array.isArray(parsed) ? (parsed as MediaRecord[]) : [];
+    lastLoadedMtimeMs = stat.mtimeMs;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.error('[media] library.json unreadable, starting empty:', err);
     }
     records = [];
+    lastLoadedMtimeMs = null;
   }
   return records;
 }
@@ -46,10 +52,17 @@ async function load(): Promise<MediaRecord[]> {
 function persist(next: MediaRecord[]): Promise<void> {
   records = next;
   writeQueue = writeQueue.then(async () => {
+    await ensureMediaDirs();
     // Write-then-rename so a crash mid-write never leaves a truncated catalogue
     const tmp = `${LIBRARY_FILE}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(next, null, 2), 'utf8');
     await fs.rename(tmp, LIBRARY_FILE);
+    try {
+      const stat = await fs.stat(LIBRARY_FILE);
+      lastLoadedMtimeMs = stat.mtimeMs;
+    } catch {
+      lastLoadedMtimeMs = null;
+    }
   });
   return writeQueue;
 }
@@ -71,4 +84,23 @@ export async function removeMedia(id: string): Promise<MediaRecord | null> {
   await persist(all.filter((r) => r.id !== id));
   await fs.rm(path.join(FILES_DIR, target.fileName), { force: true });
   return target;
+}
+
+export async function mergeMediaRecords(incoming: MediaRecord[]): Promise<number> {
+  if (incoming.length === 0) return 0;
+  const existing = await load();
+  const byId = new Map<string, MediaRecord>();
+  for (const r of existing) {
+    byId.set(r.id, r);
+  }
+  let addedOrUpdated = 0;
+  for (const r of incoming) {
+    byId.set(r.id, r);
+    addedOrUpdated += 1;
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  await persist(merged);
+  return addedOrUpdated;
 }

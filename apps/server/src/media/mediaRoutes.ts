@@ -1,8 +1,10 @@
 import express, { Router, Request, Response } from 'express';
 import { createWriteStream, promises as fs } from 'fs';
+import os from 'os';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import { FILES_DIR, MediaKind, MediaRecord, addMedia, listMedia, removeMedia } from './mediaLibrary';
+import { FILES_DIR, MediaKind, MediaRecord, addMedia, ensureMediaDirs, listMedia, mergeMediaRecords, removeMedia } from './mediaLibrary';
+import { ZipSourceEntry, extractZipFile, writeZipToStream } from './zipArchive';
 
 // Only these types are accepted; the extension comes from this table, never from the uploaded file name
 const EXTENSIONS: Record<string, { kind: MediaKind; ext: string }> = {
@@ -153,6 +155,167 @@ export function createMediaRouter(): Router {
       return;
     }
     res.status(204).end();
+  });
+
+  const ALLOWED_MEDIA_EXT_RE = /\.(mp4|webm|ogv|mov|jpg|jpeg|png|webp|gif|mp3|wav|m4a|aac|ogg)$/i;
+
+  const isMediaRecordShape = (value: unknown): value is MediaRecord => {
+    if (!value || typeof value !== 'object') return false;
+    const r = value as Partial<MediaRecord>;
+    return (
+      typeof r.id === 'string' &&
+      isMediaKind(r.kind) &&
+      typeof r.title === 'string' &&
+      typeof r.fileName === 'string' &&
+      Boolean(r.fileName) &&
+      !r.fileName.includes('/') &&
+      !r.fileName.includes('\\')
+    );
+  };
+
+  const buildMediaZipEntries = async (): Promise<ZipSourceEntry[]> => {
+    const all = await listMedia();
+    const presentRecords: MediaRecord[] = [];
+    const entries: ZipSourceEntry[] = [];
+
+    for (const r of all) {
+      const filePath = path.join(FILES_DIR, r.fileName);
+      try {
+        const stat = await fs.stat(filePath);
+        if (stat.isFile()) {
+          presentRecords.push(r);
+          entries.push({ name: `media/files/${r.fileName}`, filePath, size: stat.size });
+        }
+      } catch {
+        // Skip entries whose file is missing from disk
+      }
+    }
+
+    return [
+      { name: 'media/library.json', buffer: Buffer.from(JSON.stringify(presentRecords, null, 2), 'utf8') },
+      ...entries
+    ];
+  };
+
+  // Full church backup (.zip): bundles church-backup.json + all disk media files
+  router.post('/api/backup/export', async (req: Request, res: Response) => {
+    try {
+      const entries: ZipSourceEntry[] = [];
+      const body = req.body as { churchBackup?: unknown } | undefined;
+      if (body && body.churchBackup && typeof body.churchBackup === 'object') {
+        entries.push({
+          name: 'church-backup.json',
+          buffer: Buffer.from(JSON.stringify(body.churchBackup, null, 2), 'utf8')
+        });
+      }
+      const mediaEntries = await buildMediaZipEntries();
+      entries.push(...mediaEntries);
+
+      const dateStr = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="rhemaverse-full-backup-${dateStr}.zip"`);
+      await writeZipToStream(entries, res);
+      res.end();
+    } catch (err) {
+      console.error('[backup] export failed:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Backup export failed' });
+      } else {
+        res.end();
+      }
+    }
+  });
+
+  // Media-only backup (.zip) shortcut used by the Media panel Back up button
+  router.get('/api/media/backup', async (_req: Request, res: Response) => {
+    try {
+      const entries = await buildMediaZipEntries();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="rhemaverse-media-backup-${dateStr}.zip"`);
+      await writeZipToStream(entries, res);
+      res.end();
+    } catch (err) {
+      console.error('[media] backup failed:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Media backup failed' });
+      } else {
+        res.end();
+      }
+    }
+  });
+
+  // Restore full church .zip or media-only .zip backup
+  router.post('/api/backup/restore', async (req: Request, res: Response) => {
+    const tmpZipPath = path.join(os.tmpdir(), `rv-backup-restore-${randomUUID()}.zip`);
+    try {
+      await ensureMediaDirs();
+      await new Promise<void>((resolve, reject) => {
+        const out = createWriteStream(tmpZipPath);
+        let totalBytes = 0;
+        req.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_BYTES.video * 2) {
+            req.unpipe(out);
+            out.destroy(new Error('Backup archive exceeds 8 GB limit'));
+          }
+        });
+        req.on('aborted', () => reject(new Error('Upload cancelled')));
+        req.on('error', reject);
+        out.on('error', reject);
+        out.on('finish', resolve);
+        req.pipe(out);
+      });
+
+      let churchBackup: unknown = null;
+      let incomingLibrary: MediaRecord[] = [];
+      const restoredFiles = new Set<string>();
+
+      await extractZipFile(tmpZipPath, async (entry) => {
+        if (entry.name === 'church-backup.json') {
+          const buf = await entry.readBuffer();
+          churchBackup = JSON.parse(buf.toString('utf8')) as unknown;
+          return;
+        }
+        if (entry.name === 'media/library.json') {
+          const buf = await entry.readBuffer();
+          const parsed: unknown = JSON.parse(buf.toString('utf8'));
+          if (Array.isArray(parsed)) {
+            incomingLibrary = parsed.filter(isMediaRecordShape);
+          }
+          return;
+        }
+        if (entry.name.startsWith('media/files/')) {
+          const fileName = path.basename(entry.name);
+          if (!fileName || !ALLOWED_MEDIA_EXT_RE.test(fileName)) return;
+          const destPath = path.join(FILES_DIR, fileName);
+          await entry.writeToFile(destPath);
+          restoredFiles.add(fileName);
+        }
+      });
+
+      const verifiedRecords: MediaRecord[] = [];
+      for (const r of incomingLibrary) {
+        if (restoredFiles.has(r.fileName)) {
+          verifiedRecords.push(r);
+          continue;
+        }
+        try {
+          const stat = await fs.stat(path.join(FILES_DIR, r.fileName));
+          if (stat.isFile()) verifiedRecords.push(r);
+        } catch {
+          // Skip missing file
+        }
+      }
+
+      const restoredMediaCount = await mergeMediaRecords(verifiedRecords);
+      res.json({ ok: true, restoredMediaCount, churchBackup });
+    } catch (err) {
+      console.error('[backup] restore failed:', err);
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Restore failed' });
+    } finally {
+      await fs.rm(tmpZipPath, { force: true }).catch(() => {});
+    }
   });
 
   // Files are served with HTTP range support (express.static), so video seeking works on every screen.

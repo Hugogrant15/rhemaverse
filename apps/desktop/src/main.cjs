@@ -285,6 +285,15 @@ function setupUpdater() {
   ipcMain.handle('rv-get-update-state', () => updater.getState());
   ipcMain.handle('rv-check-updates', () => updater.checkForUpdates(true));
   ipcMain.handle('rv-install-update', () => triggerRestartAndInstall());
+  ipcMain.handle('rv-open-media-folder', () => {
+    const mediaDir = process.env.MEDIA_DIR || path.join(app.getPath('userData'), 'media');
+    fs.mkdirSync(mediaDir, { recursive: true });
+    return shell.openPath(mediaDir);
+  });
+  ipcMain.handle('rv-quit-app', () => {
+    isQuitting = true;
+    app.quit();
+  });
 
   if (app.isPackaged) {
     setTimeout(() => {

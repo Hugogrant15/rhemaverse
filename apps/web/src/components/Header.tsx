@@ -23,7 +23,7 @@ import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine, SpeechStatus, SPEECH_LANGUAGES } from '../hooks/useRealAudioRecognition';
 import { confirmSaveAction, showErrorAlert, showSuccessToast } from '../utils/alerts';
 import { clearBibleCache } from '../services/bibleService';
-import { exportFullChurchBackup, parseChurchBackup, restoreFullChurchBackup } from '../utils/churchBackup';
+import { exportFullChurchBackup, parseChurchBackup, restoreBackupArchive, restoreFullChurchBackup } from '../utils/churchBackup';
 import { SpeechStatusBadge, speechHealthDotClass } from './SpeechStatusBadge';
 import { WhisperProgress } from '../services/whisperClient';
 import { useCameraVideo } from '../hooks/useCameraVideo';
@@ -199,8 +199,12 @@ export const Header: React.FC<HeaderProps> = ({
   const handleExportChurchBackup = async () => {
     setOpenMenu(null);
     try {
-      const { songCount, keyCount } = await exportFullChurchBackup();
-      showSuccessToast(`Full backup saved (${songCount} songs · ${keyCount} church settings)`);
+      const { songCount, keyCount, includesMedia, format } = await exportFullChurchBackup();
+      showSuccessToast(
+        includesMedia
+          ? `Full backup (.${format}) saved — ${songCount} songs, ${keyCount} settings & all media`
+          : `Backup saved (.${format}) — ${songCount} songs · ${keyCount} settings (media server offline)`
+      );
     } catch (err) {
       showErrorAlert('Backup failed', err instanceof Error ? err.message : String(err));
     }
@@ -208,6 +212,23 @@ export const Header: React.FC<HeaderProps> = ({
 
   const handleRestoreChurchBackupFile = async (file: File) => {
     try {
+      const isZip = file.name.toLowerCase().endsWith('.zip') || file.type.includes('zip');
+      if (isZip) {
+        const ok = await confirmSaveAction({
+          title: 'Restore Full Church Backup?',
+          text: `Restore everything from "${file.name}"? This imports saved songs, announcements, prayers, offering, Rhapsody, settings, and all videos/images/audio.`,
+          confirmButtonText: 'Restore & Reload'
+        });
+        if (!ok) return;
+        const result = await restoreBackupArchive(file);
+        if (result.hadChurchData) {
+          window.location.reload();
+        } else {
+          showSuccessToast(`Restored ${result.mediaCount} media file(s)!`);
+        }
+        return;
+      }
+
       const text = await file.text();
       const backup = parseChurchBackup(text);
       const ok = await confirmSaveAction({
@@ -306,12 +327,37 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 Settings…
               </button>
+              {desktopBridge?.openMediaFolder && (
+                <button
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void desktopBridge.openMediaFolder?.();
+                  }}
+                  className={MENU_ITEM}
+                >
+                  Open media folder
+                </button>
+              )}
+              {desktopBridge?.quitApp && (
+                <>
+                  <div className="h-px bg-slate-200 dark:bg-slate-800 my-1" />
+                  <button
+                    onClick={() => {
+                      setOpenMenu(null);
+                      void desktopBridge.quitApp?.();
+                    }}
+                    className={`${MENU_ITEM} text-rose-600 dark:text-rose-400 font-semibold`}
+                  >
+                    Quit RhemaVerse
+                  </button>
+                </>
+              )}
             </div>
           )}
           <input
             ref={backupFileRef}
             type="file"
-            accept=".json,application/json"
+            accept=".zip,.json,application/zip,application/json"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
