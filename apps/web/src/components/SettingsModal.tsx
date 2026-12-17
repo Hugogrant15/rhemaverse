@@ -5,6 +5,7 @@ import { confirmDestructiveAction } from '../utils/alerts';
 import { TRANSLATIONS } from '../data/translations';
 import { clearBibleCache } from '../services/bibleService';
 import { BibleTranslationsPanel } from './BibleTranslationsPanel';
+import { DeepgramCreditCard } from './DeepgramCreditCard';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -189,6 +190,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Deepgram Nova-3 Credit & Usage Tracker */}
+              <DeepgramCreditCard />
 
               {/* Service Session Name */}
               <div>

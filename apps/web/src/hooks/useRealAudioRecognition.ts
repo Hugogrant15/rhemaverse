@@ -3,6 +3,7 @@ import { parseScriptureWithContext, detectTranslationSwitchIntent, detectRecallD
 import { whisperClient, WhisperProgress } from '../services/whisperClient';
 import { matchOfflineBibleQuote, preloadBibleSearchIndex } from '../services/bibleService';
 import { readDeepgramApiKey, saveDeepgramApiKey, startDeepgramStream } from '../services/deepgramClient';
+import { recordDeepgramSeconds } from '../utils/deepgramUsage';
 
 export type SpeechEnginePreference = 'auto' | 'deepgram' | 'cloud' | 'offline_ai';
 export type ActiveSpeechEngine = 'deepgram' | 'cloud' | 'offline_ai';
@@ -143,6 +144,8 @@ export function useRealAudioRecognition({
   const cleanFeedRef = useRef(cleanFeed);
   const deepgramApiKeyRef = useRef(deepgramApiKey);
   const deepgramSessionRef = useRef<{ stop: () => void } | null>(null);
+  const deepgramMeterStartRef = useRef<number | null>(null);
+  const deepgramMeterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -314,7 +317,30 @@ export function useRealAudioRecognition({
     recognitionRef.current = null;
   };
 
+  const flushDeepgramMeter = (stopTimer: boolean) => {
+    if (deepgramMeterStartRef.current !== null) {
+      const elapsedSec = (Date.now() - deepgramMeterStartRef.current) / 1000;
+      if (elapsedSec >= 0.5) {
+        recordDeepgramSeconds(elapsedSec);
+      }
+      deepgramMeterStartRef.current = stopTimer ? null : Date.now();
+    }
+    if (stopTimer && deepgramMeterTimerRef.current) {
+      clearInterval(deepgramMeterTimerRef.current);
+      deepgramMeterTimerRef.current = null;
+    }
+  };
+
+  const startDeepgramMeter = () => {
+    flushDeepgramMeter(true);
+    deepgramMeterStartRef.current = Date.now();
+    deepgramMeterTimerRef.current = setInterval(() => {
+      flushDeepgramMeter(false);
+    }, 5000);
+  };
+
   const stopDeepgram = () => {
+    flushDeepgramMeter(true);
     if (deepgramSessionRef.current) {
       deepgramSessionRef.current.stop();
       deepgramSessionRef.current = null;
@@ -538,12 +564,14 @@ export function useRealAudioRecognition({
         if (!shouldListenRef.current) return;
         onFallbackRef.current = false;
         clearCloudTimers();
+        startDeepgramMeter();
         setSpeechStatus({ health: 'live', detail: 'Deepgram Nova-3 (live · Bible terms boosted)' });
       },
       onTranscript: (text, isFinal) => {
         handleSpeechTextRef.current(text, isFinal);
       },
       onError: (msg) => {
+        flushDeepgramMeter(true);
         deepgramSessionRef.current = null;
         if (enginePreferenceRef.current === 'deepgram') {
           setMicError(msg);
@@ -551,6 +579,7 @@ export function useRealAudioRecognition({
         fallbackFromDeepgram(msg);
       },
       onClose: () => {
+        flushDeepgramMeter(true);
         if (!deepgramSessionRef.current) return;
         deepgramSessionRef.current = null;
         if (shouldListenRef.current && activeEngineRef.current === 'deepgram') {

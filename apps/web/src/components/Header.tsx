@@ -28,6 +28,7 @@ import { WhisperProgress } from '../services/whisperClient';
 import { useCameraVideo } from '../hooks/useCameraVideo';
 import { useDismiss } from '../hooks/useDismiss';
 import { OtherComputersSection } from './OtherComputersSection';
+import { DeepgramCreditCard } from './DeepgramCreditCard';
 
 interface HeaderProps {
   state: StudioState;
@@ -483,6 +484,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <p className="text-[10px] text-slate-500 leading-snug">
                     Stored only on this PC. Leave blank to use Chrome Speech + Offline AI.
                   </p>
+                  {deepgramApiKey.trim() && <DeepgramCreditCard compact />}
                 </div>
               )}
               <label className="px-3 py-1.5 flex items-center justify-between gap-2">
