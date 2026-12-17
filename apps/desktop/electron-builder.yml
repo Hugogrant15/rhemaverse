@@ -26,7 +26,7 @@ win:
 publish:
   - provider: github
     owner: Hugogrant15
-    repo: rhemaverse-releases
+    repo: rhemaverse
     releaseType: release
 nsis:
   oneClick: false

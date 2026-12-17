@@ -67,12 +67,11 @@ _Last updated: 2026-12-17 — Standalone Windows Desktop App (`RhemaVerse-Setup-
 
 ## Step 6: Automatic Updates (One-Time Setup + Shipping Future Updates)
 
-Installed laptops (`v1.0.1+`) automatically check **`Hugogrant15/rhemaverse-releases`** in the background when connected to the internet, download verified updates silently, and show a **`Update vX.Y.Z · Restart`** button in the top bar (without interrupting live services).
+Installed laptops (`v1.0.1+`) automatically check **`Hugogrant15/rhemaverse`** GitHub Releases in the background when connected to the internet, download verified updates silently, and show the **Update Modal** (`Restart & Install` or `Update After Service`) without interrupting live services.
 
-### One-Time Setup on GitHub (2 minutes)
-1. Create an empty **Public** GitHub repository named **`Hugogrant15/rhemaverse-releases`** (this keeps your `Hugogrant15/rhemaverse` source code private while allowing church laptops to download updates with zero tokens).
-2. In GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**, create a token scoped **only** to `Hugogrant15/rhemaverse-releases` with **`Contents: Read and write`**.
-3. Open `Hugogrant15/rhemaverse` → **Settings → Secrets and variables → Actions** and add a repository secret named **`RELEASES_REPO_TOKEN`** with that token.
+### One-Time Setup on GitHub (10 seconds)
+1. Open **`https://github.com/Hugogrant15/rhemaverse`** → **Settings** → scroll to **Danger Zone** → **Change repository visibility** → switch to **Public**.
+   - *(No second repository and no manual tokens/secrets are needed — GitHub Actions publishes releases automatically using the built-in `GITHUB_TOKEN`.)*
 
 ### How to Ship Future Updates to Every Church Laptop
 1. Bump `"version"` in `package.json` and `apps/desktop/package.json` (e.g. `1.0.1` → `1.0.2`).
@@ -81,4 +80,4 @@ Installed laptops (`v1.0.1+`) automatically check **`Hugogrant15/rhemaverse-rele
    git tag v1.0.2
    git push origin v1.0.2
    ```
-3. GitHub Actions (`.github/workflows/release-desktop.yml`) automatically runs tests, builds the signed/hashed `RhemaVerse-Setup-1.0.2.exe` + `latest.yml`, and publishes them to `Hugogrant15/rhemaverse-releases`. Every installed church laptop will automatically download it next time it has internet and prompt **`Update v1.0.2 · Restart`**.
+3. GitHub Actions (`.github/workflows/release-desktop.yml`) automatically runs tests, builds the hashed `RhemaVerse-Setup-1.0.2.exe` + `latest.yml`, and attaches them to the GitHub Release. Every installed church laptop will automatically download it next time it has internet and prompt to install.

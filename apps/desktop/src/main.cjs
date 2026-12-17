@@ -271,7 +271,7 @@ function setupUpdater() {
   updater = createGitHubAutoUpdater({
     app,
     owner: 'Hugogrant15',
-    repo: 'rhemaverse-releases',
+    repo: 'rhemaverse',
     onStateChange: (nextState) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('rv-update-state', nextState);
