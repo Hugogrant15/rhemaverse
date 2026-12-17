@@ -9,8 +9,10 @@ const {
   screen,
   session,
   shell,
-  desktopCapturer
+  desktopCapturer,
+  ipcMain
 } = require('electron');
+const { createGitHubAutoUpdater } = require('./updater.cjs');
 
 const PORT = 8080;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -19,6 +21,8 @@ let mainWindow = null;
 let tray = null;
 let runningServer = null;
 let isQuitting = false;
+let installingUpdate = false;
+let updater = null;
 const childWindows = new Map();
 
 function resolveResourcePaths() {
@@ -74,6 +78,7 @@ function openOutputRoute(routePath) {
     autoHideMenuBar: true,
     backgroundColor: routePath === '/key' ? '#00ff00' : routePath === '/lower-third' ? '#00000000' : '#000000',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false
@@ -128,6 +133,7 @@ function createMainWindow() {
     backgroundColor: '#f6f2e8',
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false
@@ -181,9 +187,43 @@ function createTray() {
     }
   };
 
+  tray.on('double-click', showConsole);
+  refreshTrayMenu();
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const showConsole = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createMainWindow();
+    } else {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  };
+
+  const state = updater ? updater.getState() : { status: 'idle', availableVersion: null };
+  const updateItem =
+    state.status === 'downloaded' && state.availableVersion
+      ? {
+          label: `Restart & Install Update v${state.availableVersion}`,
+          click: () => {
+            void triggerRestartAndInstall();
+          }
+        }
+      : {
+          label: 'Check for Updates…',
+          click: () => {
+            showConsole();
+            void updater?.checkForUpdates(true);
+          }
+        };
+
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show RhemaVerse Console', click: showConsole },
+      updateItem,
       { type: 'separator' },
       { label: 'Switcher Feed — Green (/key)', click: () => openOutputRoute('/key') },
       { label: 'Auditorium Projector (/projector)', click: () => openOutputRoute('/projector') },
@@ -208,8 +248,51 @@ function createTray() {
       }
     ])
   );
+}
 
-  tray.on('double-click', showConsole);
+async function triggerRestartAndInstall() {
+  if (!updater || !updater.hasDownloadedUpdate()) return;
+  installingUpdate = true;
+  isQuitting = true;
+  for (const w of childWindows.values()) {
+    if (!w.isDestroyed()) w.destroy();
+  }
+  childWindows.clear();
+  if (runningServer) {
+    const s = runningServer;
+    runningServer = null;
+    await s.close().catch(() => {});
+  }
+  updater.installDownloadedUpdate({ relaunch: true });
+  app.quit();
+}
+
+function setupUpdater() {
+  updater = createGitHubAutoUpdater({
+    app,
+    owner: 'Hugogrant15',
+    repo: 'rhemaverse-releases',
+    onStateChange: (nextState) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('rv-update-state', nextState);
+      }
+      refreshTrayMenu();
+    }
+  });
+
+  ipcMain.handle('rv-get-version', () => app.getVersion());
+  ipcMain.handle('rv-get-update-state', () => updater.getState());
+  ipcMain.handle('rv-check-updates', () => updater.checkForUpdates(true));
+  ipcMain.handle('rv-install-update', () => triggerRestartAndInstall());
+
+  if (app.isPackaged) {
+    setTimeout(() => {
+      void updater.checkForUpdates(false);
+    }, 8000);
+    setInterval(() => {
+      void updater.checkForUpdates(false);
+    }, 4 * 60 * 60 * 1000);
+  }
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -245,6 +328,7 @@ if (!gotLock) {
     }
 
     configurePermissions();
+    setupUpdater();
     createTray();
     createMainWindow();
   });
@@ -259,6 +343,9 @@ if (!gotLock) {
       const s = runningServer;
       runningServer = null;
       await s.close().catch(() => {});
+    }
+    if (!installingUpdate && updater && updater.hasDownloadedUpdate()) {
+      updater.installDownloadedUpdate({ relaunch: false });
     }
   });
 

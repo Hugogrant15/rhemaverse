@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, X, Mic, Volume2, Globe, Sliders, RotateCcw, Check, Sparkles, Tv } from 'lucide-react';
+import { Settings, X, Mic, Volume2, Globe, Sliders, RotateCcw, Check, Sparkles, Tv, DownloadCloud, RefreshCw } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { confirmDestructiveAction } from '../utils/alerts';
 import { TRANSLATIONS } from '../data/translations';
 import { clearBibleCache } from '../services/bibleService';
 import { BibleTranslationsPanel } from './BibleTranslationsPanel';
 import { DeepgramCreditCard } from './DeepgramCreditCard';
+import { getDesktopBridge, type DesktopUpdateState } from '../types/desktopBridge';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -33,6 +34,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [hasCleared, setHasCleared] = useState(false);
+  const [desktopBridge] = useState(() => getDesktopBridge());
+  const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
+
+  useEffect(() => {
+    if (!desktopBridge) return;
+    let active = true;
+    void desktopBridge.getUpdateState().then((s) => {
+      if (active) setAppUpdate(s);
+    });
+    const unsubscribe = desktopBridge.onUpdateState((s) => setAppUpdate(s));
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [desktopBridge]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -301,6 +317,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* TAB 4: DATA & RESET */}
           {activeTab === 'data' && (
             <div className="space-y-4">
+              {desktopBridge && (
+                <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-bold text-slate-900 dark:text-slate-100">Desktop App &amp; Automatic Updates</h4>
+                    {appUpdate?.currentVersion && (
+                      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono text-[10px] font-bold">
+                        v{appUpdate.currentVersion}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-slate-500 text-[11px]">
+                    {appUpdate?.message || 'RhemaVerse automatically checks for updates when online without interrupting live services.'}
+                  </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => void desktopBridge.checkForUpdates().then(setAppUpdate)}
+                      disabled={appUpdate?.status === 'checking' || appUpdate?.status === 'downloading'}
+                      className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-60 text-slate-800 dark:text-slate-200 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${appUpdate?.status === 'checking' ? 'animate-spin' : ''}`} />
+                      <span>{appUpdate?.status === 'checking' ? 'Checking…' : 'Check for Updates'}</span>
+                    </button>
+                    {appUpdate?.status === 'downloaded' && appUpdate.availableVersion && (
+                      <button
+                        type="button"
+                        onClick={() => void desktopBridge.installUpdate()}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <DownloadCloud className="w-3.5 h-3.5" />
+                        <span>Restart &amp; Install v{appUpdate.availableVersion}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <h4 className="font-bold text-slate-900 dark:text-slate-100">Clear Scripture Memory Cache</h4>
                 <p className="text-slate-500 text-[11px]">

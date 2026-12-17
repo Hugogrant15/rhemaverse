@@ -1,12 +1,12 @@
 # RhemaVerse Church Installation & Handover Guide
 
-_Last updated: 2026-12-16 — Standalone Windows Desktop App (`RhemaVerse Setup 1.0.0.exe`)_
+_Last updated: 2026-12-17 — Standalone Windows Desktop App (`RhemaVerse-Setup-1.0.1.exe`) with Automatic Updates_
 
 ---
 
 ## What You Need on a USB Flash Drive
 
-1. **The Installer:** `apps/desktop/release/RhemaVerse Setup 1.0.0.exe`
+1. **The Installer:** `apps/desktop/release/RhemaVerse-Setup-1.0.1.exe`
 2. **Your Church Data Backup File:** `rhemaverse-church-backup-YYYY-MM-DD.json` *(exported from your laptop)*
 3. **Your Media Folder (optional, if you already uploaded videos/fliers/audio):** copy `apps/server/media/`
 4. **Your Deepgram API Key** *(copied from [console.deepgram.com](https://console.deepgram.com) — never save inside git)*
@@ -24,7 +24,7 @@ _Last updated: 2026-12-16 — Standalone Windows Desktop App (`RhemaVerse Setup 
 
 ## Step 2: Install RhemaVerse on the Church Laptop (2 minutes)
 
-1. Double-click **`RhemaVerse Setup 1.0.0.exe`** on the church laptop.
+1. Double-click **`RhemaVerse-Setup-1.0.1.exe`** on the church laptop.
    - If Windows SmartScreen shows *"Windows protected your PC"* on first install, click **`More info` → `Run anyway`**.
 2. Click through the installer (`Next` → `Install` → `Finish`).
    - No Node.js, no Python, no VS Code, and no terminal commands are required on the church laptop.
@@ -62,3 +62,23 @@ _Last updated: 2026-12-16 — Standalone Windows Desktop App (`RhemaVerse Setup 
 - **Auditorium Projector (direct HDMI):** Click **`Screens` → `Projector (auditorium)` (`/projector`)**.
 - **Pastor's Stage Monitor (over Church Wi-Fi):** Click **`Screens`** → copy the **Pastor's screen** LAN address (`http://192.168.x.x:8080/stage`) and open it in Chrome (`F11` fullscreen) on the pulpit laptop.
 - **OBS / vMix Browser Source:** Set Browser Source URL to `http://localhost:8080/lower-third` (or the LAN IP on another PC).
+
+---
+
+## Step 6: Automatic Updates (One-Time Setup + Shipping Future Updates)
+
+Installed laptops (`v1.0.1+`) automatically check **`Hugogrant15/rhemaverse-releases`** in the background when connected to the internet, download verified updates silently, and show a **`Update vX.Y.Z · Restart`** button in the top bar (without interrupting live services).
+
+### One-Time Setup on GitHub (2 minutes)
+1. Create an empty **Public** GitHub repository named **`Hugogrant15/rhemaverse-releases`** (this keeps your `Hugogrant15/rhemaverse` source code private while allowing church laptops to download updates with zero tokens).
+2. In GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**, create a token scoped **only** to `Hugogrant15/rhemaverse-releases` with **`Contents: Read and write`**.
+3. Open `Hugogrant15/rhemaverse` → **Settings → Secrets and variables → Actions** and add a repository secret named **`RELEASES_REPO_TOKEN`** with that token.
+
+### How to Ship Future Updates to Every Church Laptop
+1. Bump `"version"` in `package.json` and `apps/desktop/package.json` (e.g. `1.0.1` → `1.0.2`).
+2. Commit and push to `main`, then create & push a matching tag:
+   ```bash
+   git tag v1.0.2
+   git push origin v1.0.2
+   ```
+3. GitHub Actions (`.github/workflows/release-desktop.yml`) automatically runs tests, builds the signed/hashed `RhemaVerse-Setup-1.0.2.exe` + `latest.yml`, and publishes them to `Hugogrant15/rhemaverse-releases`. Every installed church laptop will automatically download it next time it has internet and prompt **`Update v1.0.2 · Restart`**.

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Mic,
   Monitor,
@@ -16,7 +16,8 @@ import {
   MonitorUp,
   Eye,
   EyeOff,
-  KeyRound
+  KeyRound,
+  RefreshCw
 } from 'lucide-react';
 import { StudioState } from '../stores/studioStore';
 import { SpeechEnginePreference, ActiveSpeechEngine, SpeechStatus, SPEECH_LANGUAGES } from '../hooks/useRealAudioRecognition';
@@ -29,6 +30,7 @@ import { useCameraVideo } from '../hooks/useCameraVideo';
 import { useDismiss } from '../hooks/useDismiss';
 import { OtherComputersSection } from './OtherComputersSection';
 import { DeepgramCreditCard } from './DeepgramCreditCard';
+import { getDesktopBridge, type DesktopUpdateState } from '../types/desktopBridge';
 
 interface HeaderProps {
   state: StudioState;
@@ -55,6 +57,7 @@ interface HeaderProps {
   deepgramApiKey?: string;
   onSetDeepgramApiKey?: (key: string) => void;
   onOpenWelcome?: () => void;
+  onOpenUpdateModal?: () => void;
   onOpenHotkeys?: () => void;
   onOpenSettings?: () => void;
   onOpenNetworkCast?: () => void;
@@ -120,16 +123,59 @@ export const Header: React.FC<HeaderProps> = ({
   deepgramApiKey = '',
   onSetDeepgramApiKey,
   onOpenWelcome,
+  onOpenUpdateModal,
   onOpenHotkeys,
   onOpenSettings
 }) => {
   const [openMenu, setOpenMenu] = useState<Menu | null>(null);
   const [showDgKey, setShowDgKey] = useState(false);
+  const [desktopBridge] = useState(() => getDesktopBridge());
+  const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setOpenMenu(null), []);
   useDismiss(headerRef, openMenu !== null, closeMenu);
   const toggle = (menu: Menu) => setOpenMenu((m) => (m === menu ? null : menu));
+
+  useEffect(() => {
+    if (!desktopBridge) return;
+    let active = true;
+    void desktopBridge.getUpdateState().then((s) => {
+      if (active) setAppUpdate(s);
+    });
+    const unsubscribe = desktopBridge.onUpdateState((s) => {
+      setAppUpdate(s);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [desktopBridge]);
+
+  const handleCheckForUpdates = async () => {
+    setOpenMenu(null);
+    if (!desktopBridge) return;
+    const next = await desktopBridge.checkForUpdates();
+    setAppUpdate(next);
+    if (next.status === 'downloading' || next.status === 'downloaded') {
+      onOpenUpdateModal?.();
+    } else if (next.status === 'up-to-date' || next.status === 'dev') {
+      showSuccessToast(next.message);
+    } else if (next.status === 'error' && next.message) {
+      showErrorAlert('Update check failed', next.message);
+    }
+  };
+
+  const handleInstallDownloadedUpdate = async () => {
+    if (!desktopBridge || !appUpdate?.availableVersion) return;
+    const ok = await confirmSaveAction({
+      title: `Install RhemaVerse v${appUpdate.availableVersion}?`,
+      text: 'RhemaVerse will briefly close and reopen with the update. All songs, media, announcements, and API keys stay saved.',
+      confirmButtonText: 'Restart & Install'
+    });
+    if (!ok) return;
+    await desktopBridge.installUpdate();
+  };
 
   const { devices: cameraDevices } = useCameraVideo(Boolean(state.cameraEnabled), state.selectedCameraId);
 
@@ -240,6 +286,17 @@ export const Header: React.FC<HeaderProps> = ({
                   Welcome screen…
                 </button>
               )}
+              {desktopBridge && (
+                <button
+                  onClick={() => void handleCheckForUpdates()}
+                  className={`${MENU_ITEM} justify-between`}
+                >
+                  <span>Check for updates…</span>
+                  {appUpdate?.currentVersion && (
+                    <span className="font-mono text-[10px] text-slate-400">v{appUpdate.currentVersion}</span>
+                  )}
+                </button>
+              )}
               <button
                 onClick={() => {
                   setOpenMenu(null);
@@ -321,8 +378,30 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* RIGHT: hotkeys, screens, setup, mic */}
+      {/* RIGHT: update pill (desktop only), hotkeys, screens, setup, mic */}
       <div className="flex items-center gap-1 shrink-0">
+        {desktopBridge && appUpdate?.status === 'downloading' && (
+          <button
+            type="button"
+            onClick={() => onOpenUpdateModal?.()}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-semibold text-amber-800 dark:text-amber-300 transition cursor-pointer"
+            title={appUpdate.message}
+          >
+            <RefreshCw className="w-3 h-3 animate-spin" />
+            <span>Updating v{appUpdate.availableVersion} ({appUpdate.percent}%)</span>
+          </button>
+        )}
+        {desktopBridge && appUpdate?.status === 'downloaded' && appUpdate.availableVersion && (
+          <button
+            type="button"
+            onClick={() => (onOpenUpdateModal ? onOpenUpdateModal() : void handleInstallDownloadedUpdate())}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer"
+            title="Update downloaded — click to open update details"
+          >
+            <DownloadCloud className="w-3.5 h-3.5" />
+            <span>Update v{appUpdate.availableVersion} · Restart</span>
+          </button>
+        )}
         <button onClick={() => onOpenHotkeys?.()} className={QUIET_BUTTON} title="Keyboard shortcuts: Space, Esc, C, B, L, ← →, 1–9">
           <Keyboard className="w-4 h-4" />
           <span className="hidden xl:inline">Hotkeys</span>

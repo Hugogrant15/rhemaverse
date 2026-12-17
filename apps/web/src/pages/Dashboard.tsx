@@ -9,7 +9,9 @@ import { ServiceOrderPane } from '../components/ServiceOrderPane';
 import { SettingsModal } from '../components/SettingsModal';
 import { NetworkCastModal } from '../components/NetworkCastModal';
 import { MultiViewMatrixModal } from '../components/MultiViewMatrixModal';
+import { DesktopUpdateModal } from '../components/DesktopUpdateModal';
 import { WelcomeScreen, WELCOME_SEEN_KEY, WELCOME_SESSION_KEY, type WelcomeMode } from '../components/WelcomeScreen';
+import { getDesktopBridge, type DesktopUpdateState } from '../types/desktopBridge';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Header } from '../components/Header';
@@ -49,6 +51,39 @@ export const Dashboard: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showNetworkCastModal, setShowNetworkCastModal] = useState(false);
   const [showMultiViewModal, setShowMultiViewModal] = useState(false);
+  const [desktopBridge] = useState(() => getDesktopBridge());
+  const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const dismissedUpdateVersionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!desktopBridge) return;
+    let active = true;
+    const handleIncomingUpdate = (next: DesktopUpdateState) => {
+      if (!active) return;
+      setAppUpdate(next);
+      const isActivelyProjecting = Boolean(stateRef.current.isOnAir && !stateRef.current.isBlackout);
+      if (
+        next.status === 'downloaded' &&
+        next.availableVersion &&
+        next.availableVersion !== dismissedUpdateVersionRef.current &&
+        !isActivelyProjecting
+      ) {
+        setShowUpdateModal(true);
+      }
+    };
+    void desktopBridge.getUpdateState().then(handleIncomingUpdate);
+    const unsubscribe = desktopBridge.onUpdateState(handleIncomingUpdate);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [desktopBridge]);
+
+  const handleCloseUpdateModal = useCallback(() => {
+    dismissedUpdateVersionRef.current = appUpdate?.availableVersion ?? null;
+    setShowUpdateModal(false);
+  }, [appUpdate?.availableVersion]);
   const [welcomeMode, setWelcomeMode] = useState<WelcomeMode | null>(() => {
     try {
       if (localStorage.getItem(WELCOME_SEEN_KEY) !== '1') return 'first-time';
@@ -425,6 +460,7 @@ export const Dashboard: React.FC = () => {
         onSetDeepgramApiKey={setDeepgramApiKey}
         onToggleMic={toggleMic}
         onOpenWelcome={() => setWelcomeMode('first-time')}
+        onOpenUpdateModal={() => setShowUpdateModal(true)}
         onOpenHotkeys={() => setShowHotkeysModal(true)}
         onOpenSettings={() => setShowSettingsModal(true)}
         onOpenNetworkCast={() => setShowNetworkCastModal(true)}
@@ -572,6 +608,18 @@ export const Dashboard: React.FC = () => {
         state={state}
         updateState={updateState}
       />
+
+      {/* Desktop App Update Modal */}
+      {desktopBridge &&
+        appUpdate &&
+        (appUpdate.status === 'downloading' || appUpdate.status === 'downloaded') && (
+          <DesktopUpdateModal
+            isOpen={showUpdateModal}
+            update={appUpdate}
+            onClose={handleCloseUpdateModal}
+            onInstallNow={() => void desktopBridge.installUpdate()}
+          />
+        )}
 
       {/* Welcome / Launch Screen (first launch & per-session greeting) */}
       {welcomeMode && (

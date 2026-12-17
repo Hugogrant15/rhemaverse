@@ -23,6 +23,11 @@ win:
         - x64
   icon: assets/icon.ico
   signExecutable: false
+publish:
+  - provider: github
+    owner: Hugogrant15
+    repo: rhemaverse-releases
+    releaseType: release
 nsis:
   oneClick: false
   perMachine: false
@@ -31,3 +36,4 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: RhemaVerse
   uninstallDisplayName: RhemaVerse
+  artifactName: RhemaVerse-Setup-${version}.${ext}

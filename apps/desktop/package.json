@@ -1,6 +1,6 @@
 {
   "name": "@rhemaverse/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "RhemaVerse Desktop — Standalone Church Projection & Voice Studio",
   "author": "RhemaVerse",
@@ -9,7 +9,8 @@
     "dev": "electron .",
     "typecheck": "echo @rhemaverse/desktop ready",
     "build": "echo @rhemaverse/desktop ready",
-    "dist": "electron-builder --config electron-builder.yml --win"
+    "dist": "electron-builder --config electron-builder.yml --win --publish never",
+    "dist:publish": "electron-builder --config electron-builder.yml --win --publish always"
   },
   "devDependencies": {
     "electron": "35.7.5",
